@@ -11,12 +11,14 @@ import strukRoutes from "./routes/struk.routes.js";
 import { metodeSaya, metodeAnggota } from "./routes/metodeBayar.routes.js";
 import pelunasanRoutes from "./routes/pelunasan.routes.js";
 import { errorHandler, rutTidakDitemukan } from "./middlewares/errorHandler.js";
+import { buatHeaderAman } from "./middlewares/headerAman.js";
 import healthRoutes from "./routes/health.routes.js";
 
 const app = express();
 
 app.set("trust proxy", env.trustProxy);
 
+app.use(buatHeaderAman());
 app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json());
 

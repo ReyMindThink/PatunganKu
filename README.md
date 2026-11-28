@@ -153,6 +153,7 @@ Langkah demo end-to-end (daftar, grup, struk, saldo, pelunasan) ada di `docs/pan
 | `docs/deploy-azure.md` | Rencana jaringan dan deploy Azure (draf, belum dijalankan) |
 | `docs/frontend-brief.md` | Catatan untuk frontend |
 | `docs/panduan-demo.md` | Panduan demo |
+| `docs/security-audit.md` | Mini-audit keamanan: dependensi, kontrol yang ada, header HTTP, keterbatasan |
 | `apps/backend/SETUP.md` | Setup backend dan pemecahan masalah |
 
 Koleksi Postman di `docs/postman/` masih untuk backend v1 dan belum diperbarui.
