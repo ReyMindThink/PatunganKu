@@ -130,7 +130,7 @@ export function buatLayananKeanggotaan({ db, ledger, penyimpananFoto = null, not
   async function hapusFoto(tx, ctx) {
     if (adalahAdmin(ctx.role) === false) throw new HttpError(403, "forbidden", "Aksi ini membutuhkan peran OWNER atau ADMIN.");
     const g = await tx.group.findUnique({ where: { id: ctx.groupId }, select: { id: true, photoUrl: true } });
-    if (g !== null && (g.photoUrl ?? null) !== null) {
+    if (g !== null && g.photoUrl != null) {
       await tx.group.update({ where: { id: ctx.groupId }, data: { photoUrl: null } });
       await catatAudit(tx, { groupId: ctx.groupId, actorId: ctx.userId, entity: "Group", entityId: ctx.groupId, action: "GROUP_UPDATE", newValue: { photo: "REMOVED" } });
     }

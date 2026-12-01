@@ -63,7 +63,7 @@ export function buatLayananAkun({ db, jwtSecret, jwtExpiresIn, biayaBcrypt = 10,
 
   async function profil(userId) {
     const user = await db.user.findUnique({ where: { id: userId }, select: PILIH_PUBLIK });
-    if (user === null || (user.deletedAt ?? null) !== null) throw tidakSah();
+    if (user === null || user.deletedAt != null) throw tidakSah();
     return publik(user);
   }
 

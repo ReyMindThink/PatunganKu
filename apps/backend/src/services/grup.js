@@ -20,7 +20,7 @@ const objekGrup = (g, role, status, jumlah) => ({
   membership: status,
   memberCount: jumlah,
   memberLimit: GRUP.BATAS_ANGGOTA,
-  hasPhoto: (g.photoUrl ?? null) !== null,
+  hasPhoto: g.photoUrl != null,
   createdAt: g.createdAt,
 });
 

@@ -5,7 +5,7 @@ import { NOTIFIKASI } from "../config/constants.js";
 import { ambilHalaman } from "../utils/pagination.js";
 import { kursorTransaksiSkema } from "../validators/transaksi.validator.js";
 
-const objek = (n) => ({ id: n.id, type: n.type, groupId: n.groupId ?? null, payload: JSON.parse(n.payload), read: (n.readAt ?? null) !== null, readAt: n.readAt ?? null, createdAt: n.createdAt });
+const objek = (n) => ({ id: n.id, type: n.type, groupId: n.groupId ?? null, payload: JSON.parse(n.payload), read: n.readAt != null, readAt: n.readAt ?? null, createdAt: n.createdAt });
 
 export function buatLayananNotifikasi({ db }) {
   // userIds dideduplikasi; penerima kosong tidak menulis apa pun. Tipe tak dikenal adalah galat pemrogram.
