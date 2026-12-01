@@ -12,6 +12,8 @@ import { metodeSaya, metodeAnggota } from "./routes/metodeBayar.routes.js";
 import pelunasanRoutes from "./routes/pelunasan.routes.js";
 import { errorHandler, rutTidakDitemukan } from "./middlewares/errorHandler.js";
 import { buatHeaderAman } from "./middlewares/headerAman.js";
+import keanggotaanRoutes from "./routes/keanggotaan.routes.js";
+import notifikasiRoutes from "./routes/notifikasi.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 
 const app = express();
@@ -36,6 +38,8 @@ app.use("/api/groups", strukRoutes);
 app.use("/api/groups", saldoGrup);
 app.use("/api/groups", metodeAnggota);
 app.use("/api/groups", pelunasanRoutes);
+app.use("/api/groups", keanggotaanRoutes);
+app.use("/api/notifications", notifikasiRoutes);
 
 app.use(rutTidakDitemukan);
 

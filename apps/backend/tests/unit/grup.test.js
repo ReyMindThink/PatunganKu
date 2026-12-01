@@ -80,7 +80,7 @@ describe("layanan grup: buat dan gabung", () => {
     assert.equal(audit.newValue, '{"name":"Kos"}');
     assert.deepEqual(hasil, {
       id: 7, name: "Kos", code: "CCCCCC", codeHidden: false, joinRequiresApproval: false,
-      myRole: "OWNER", membership: "ACTIVE", memberCount: 1, memberLimit: 50, createdAt: new Date(1700000000000),
+      myRole: "OWNER", membership: "ACTIVE", memberCount: 1, memberLimit: 50, hasPhoto: false, createdAt: new Date(1700000000000),
     });
     assert.equal(JSON.stringify(hasil).includes("@"), false);
   });

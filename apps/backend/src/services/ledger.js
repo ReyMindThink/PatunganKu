@@ -3,7 +3,7 @@
 // Pemanggil (T1.7 dan seterusnya) tetap wajib memeriksa bahwa peserta adalah anggota
 // ACTIVE; di sini yang dijaga adalah keutuhan: transaksi dan pengguna harus milik grup itu.
 import { HttpError } from "../utils/httpError.js";
-import { ringkasanSaldo, rincianSaldo, saldoPasangan } from "../utils/saldo.js";
+import { ringkasanSaldo, rincianSaldo, saldoPasangan, utangPasangan } from "../utils/saldo.js";
 
 const KATEGORI = ["GROUP", "INDIVIDUAL"];
 const idSah = (n) => Number.isSafeInteger(n) && n > 0;
@@ -156,6 +156,7 @@ export function buatLayananLedger({ db }) {
     balikTanggungan,
     ringkasan: async (groupId) => ringkasanSaldo(await bacaEntri(groupId)),
     rincian: async (groupId, userId) => rincianSaldo(await bacaEntri(groupId), userId),
+    utang: async (groupId) => utangPasangan(await bacaEntri(groupId)),
     // klien opsional: klien transaksi (tx) supaya pembacaan ikut dalam kunci pemanggil.
     saldoPasangan: async (groupId, a, b, klien) => saldoPasangan(await bacaEntri(groupId, klien), a, b),
     catatPelunasan,

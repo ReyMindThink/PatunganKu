@@ -110,3 +110,16 @@ export function rincianSaldo(entri, userId) {
     })),
   };
 }
+
+// Semua utang bersih antar pasangan: [{ debtorId, creditorId, amount }], terbesar dulu, lalu id.
+// Pasangan bersaldo nol tidak muncul. Dipakai halaman "siapa berutang ke siapa" di grup.
+export function utangPasangan(entri) {
+  const daftar = [];
+  for (const p of kumpulkan(entri).values()) {
+    const n = bersih(p);
+    if (n === 0n) continue;
+    daftar.push({ debtorId: n > 0n ? p.lo : p.hi, creditorId: n > 0n ? p.hi : p.lo, amount: n > 0n ? n : -n });
+  }
+  daftar.sort((x, y) => (x.amount === y.amount ? x.debtorId - y.debtorId || x.creditorId - y.creditorId : x.amount > y.amount ? -1 : 1));
+  return daftar.map((d) => ({ debtorId: d.debtorId, creditorId: d.creditorId, amount: keNumber(d.amount) }));
+}

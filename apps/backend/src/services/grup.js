@@ -6,7 +6,7 @@ import { HttpError } from "../utils/httpError.js";
 import { catatAudit } from "../utils/audit.js";
 import { buatKodeGrup } from "../utils/kodeGrup.js";
 
-const PILIH_GRUP = { id: true, name: true, code: true, createdAt: true };
+const PILIH_GRUP = { id: true, name: true, code: true, createdAt: true, photoUrl: true };
 
 // codeHidden dan joinRequiresApproval: kolomnya baru ada di Tahap 2, sementara selalu false.
 const objekGrup = (g, role, status, jumlah) => ({
@@ -19,6 +19,7 @@ const objekGrup = (g, role, status, jumlah) => ({
   membership: status,
   memberCount: jumlah,
   memberLimit: GRUP.BATAS_ANGGOTA,
+  hasPhoto: (g.photoUrl ?? null) !== null,
   createdAt: g.createdAt,
 });
 

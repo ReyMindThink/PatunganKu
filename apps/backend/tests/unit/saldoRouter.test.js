@@ -36,8 +36,8 @@ describe("router saldo", async () => {
   };
   const rute = (r) => r.stack.filter((l) => l.route).flatMap((l) => Object.keys(l.route.methods).map((m) => m + " " + l.route.path));
 
-  it("hanya tiga rute GET", () => {
-    assert.deepEqual(rute(grup), ["get /:groupId/balances", "get /:groupId/balances/:userId"]);
+  it("hanya rute GET saldo dan utang", () => {
+    assert.deepEqual(rute(grup), ["get /:groupId/balances", "get /:groupId/debts", "get /:groupId/balances/:userId"]);
     assert.deepEqual(rute(saya), ["get /balances"]);
   });
 

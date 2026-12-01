@@ -6,6 +6,7 @@ import jwt from "jsonwebtoken";
 import { SESI } from "../config/constants.js";
 import { catatAudit } from "../utils/audit.js";
 import { HttpError } from "../utils/httpError.js";
+import { selesaikanKeluar } from "../utils/keluarGrup.js";
 import { buatFamilyId, buatTokenMentah, hashToken, samarkanEmail } from "../utils/tokenAkun.js";
 
 const tidakValid = () => new HttpError(401, "invalid-refresh-token", "Sesi tidak valid. Silakan masuk kembali.");
@@ -242,26 +243,8 @@ export function buatLayananSesi({
   }
 
   // Keluar dari satu grup dengan penyelesaian otomatis (K31), semuanya tercatat dengan actorId kosong.
-  async function selesaikanKeluar(tx, userId, groupId) {
-    const milik = await tx.transaction.findMany({ where: { groupId, payerId: userId, status: { in: ["DRAFT", "PENDING_APPROVAL"] } }, select: { id: true, status: true } });
-    for (const t of milik) {
-      if (t.status === "DRAFT") {
-        const ekstraksi = await tx.receiptExtraction.count({ where: { transactionId: t.id } });
-        await tx.transactionShare.deleteMany({ where: { transactionId: t.id } });
-        if (ekstraksi === 0) {
-          await tx.transaction.deleteMany({ where: { id: t.id, status: "DRAFT" } });
-        } else {
-          // Ekstraksi tambah-saja menahan penghapusan fisik: draf ditarik, tidak dihapus.
-          await tx.transaction.updateMany({ where: { id: t.id, status: "DRAFT" }, data: { status: "WITHDRAWN" } });
-        }
-        await catatAudit(tx, { groupId, actorId: null, transactionId: ekstraksi === 0 ? null : t.id, entity: "Transaction", entityId: t.id, action: "TRANSACTION_WITHDRAW", oldValue: { status: "DRAFT" }, newValue: { status: ekstraksi === 0 ? "DELETED" : "WITHDRAWN", cause: "MEMBER_LEFT" } });
-      } else {
-        await tx.transaction.updateMany({ where: { id: t.id, status: "PENDING_APPROVAL" }, data: { status: "WITHDRAWN" } });
-        await tx.approval.updateMany({ where: { groupId, subjectType: "TRANSACTION", subjectId: t.id, status: "OPEN" }, data: { status: "CANCELLED", decidedAt: waktu() } });
-        await catatAudit(tx, { groupId, actorId: null, transactionId: t.id, entity: "Transaction", entityId: t.id, action: "TRANSACTION_WITHDRAW", oldValue: { status: "PENDING_APPROVAL" }, newValue: { status: "WITHDRAWN", cause: "MEMBER_LEFT" } });
-      }
-    }
-    await tx.groupMember.updateMany({ where: { groupId, userId, status: "ACTIVE" }, data: { status: "LEFT", leftAt: waktu(), leftReason: "ACCOUNT_DELETED" } });
+  async function keluarDariGrup(tx, userId, groupId) {
+    await selesaikanKeluar(tx, { userId, groupId, status: "LEFT", alasan: "ACCOUNT_DELETED", waktu: waktu() });
     await catatAudit(tx, { groupId, actorId: null, entity: "Group", entityId: groupId, action: "MEMBER_LEAVE", newValue: { userId, cause: "ACCOUNT_DELETED" } });
   }
 
@@ -277,7 +260,7 @@ export function buatLayananSesi({
       const penghalang = await cariPenghalang(tx, userId);
       if (penghalang.length > 0) throw new HttpError(409, "delete-blocked", "Akun tidak dapat dihapus.", undefined, { blockers: penghalang });
       const aktif = await tx.groupMember.findMany({ where: { userId, status: "ACTIVE" }, select: { groupId: true } });
-      for (const a of aktif) await selesaikanKeluar(tx, userId, a.groupId);
+      for (const a of aktif) await keluarDariGrup(tx, userId, a.groupId);
       await masukkanEmail(tx, { toUserId: null, toEmail: user.email, template: "ACCOUNT_DELETED" });
       await tx.user.update({
         where: { id: userId },

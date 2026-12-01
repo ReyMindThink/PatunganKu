@@ -18,6 +18,9 @@ export function buatRouterSaldoGrup({ layanan, requireAuth, requireMember }) {
   r.get("/:groupId/balances", semua, validate({ params: idParam("groupId") }), async (req, res) => {
     kirim(res, await layanan.ringkasanGrup(ctxDari(req)));
   });
+  r.get("/:groupId/debts", requireMember("groupId"), validate({ params: idParam("groupId") }), async (req, res) => {
+    kirim(res, await layanan.utangGrup(ctxDari(req)));
+  });
   r.get("/:groupId/balances/:userId", semua, validate({ params: rincianParams }), async (req, res) => {
     kirim(res, await layanan.rincian(ctxDari(req), req.valid.params.userId));
   });

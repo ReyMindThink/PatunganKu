@@ -66,6 +66,30 @@ export function buatLayananSaldo({ db, ledger }) {
     return { party: pihak(target), owes: r.owes, owed: r.owed, counterparties };
   }
 
+  // Siapa berutang kepada siapa di grup (semua anggota aktif boleh melihat, transparansi sesama anggota).
+  // Mantan anggota yang masih bersaldo ikut tampil agar utangnya tidak hilang dari pandangan.
+  async function utangGrup(ctx) {
+    if (ctx.status !== "ACTIVE") throw new HttpError(403, "forbidden", "Hanya anggota aktif yang dapat melihat utang grup.");
+    const anggota = await anggotaGrup(ctx.groupId);
+    const nama = (id) => {
+      const m = anggota.get(id);
+      if (m === undefined) throw new Error("saldo: pihak utang bukan anggota grup");
+      return pihak(m);
+    };
+    const daftar = await ledger.utang(ctx.groupId);
+    const debts = daftar.map((d) => ({ debtor: nama(d.debtorId), creditor: nama(d.creditorId), amount: d.amount }));
+    const perOrang = new Map();
+    for (const d of daftar) {
+      const o = perOrang.get(d.debtorId) ?? { owes: 0, owedTo: [] };
+      o.owes += d.amount;
+      o.owedTo.push({ party: nama(d.creditorId), amount: d.amount });
+      perOrang.set(d.debtorId, o);
+    }
+    const debtors = [...perOrang.entries()].map(([id, o]) => ({ party: nama(id), totalOwes: o.owes, owesTo: o.owedTo }));
+    debtors.sort((a, b) => (b.totalOwes === a.totalOwes ? a.party.id - b.party.id : b.totalOwes - a.totalOwes));
+    return { debts, debtors };
+  }
+
   // Ringkasan saya lintas grup: grup ACTIVE selalu tampil, grup mantan hanya bila masih bersaldo.
   async function ringkasanSaya(userId) {
     const keanggotaan = await db.groupMember.findMany({
@@ -88,5 +112,5 @@ export function buatLayananSaldo({ db, ledger }) {
     return { totals, groups };
   }
 
-  return { ringkasanGrup, rincian, ringkasanSaya };
+  return { ringkasanGrup, rincian, ringkasanSaya, utangGrup };
 }

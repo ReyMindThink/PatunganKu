@@ -65,3 +65,6 @@ export const deleteReceipt = struk.hapus;
 
 // Bukti pelunasan (api-contract 10.4): container privat, dibaca hanya lewat endpoint backend.
 export const penyimpananBukti = buatPenyimpananBlob("proofs");
+
+// Foto profil grup: container privat, dibaca hanya lewat endpoint backend oleh anggota aktif.
+export const penyimpananFotoGrup = buatPenyimpananBlob("group-photos");
