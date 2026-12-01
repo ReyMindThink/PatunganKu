@@ -44,7 +44,10 @@ Variabel di bawah punya nilai bawaan untuk pengembangan lokal. Server memeriksa 
 | `PORT` | `4000` | Port server |
 | `CORS_ORIGIN` | `*` | `*` atau daftar origin `http(s)` dipisah koma, tanpa garis miring di akhir |
 | `JWT_SECRET` | wajib | Minimal 32 karakter |
-| `JWT_EXPIRES_IN` | `1h` | Masa berlaku token akses |
+| `JWT_EXPIRES_IN` | `15m` | Masa berlaku token akses (refresh token berlaku 30 hari) |
+| `APP_BASE_URL` | kosong | Alamat frontend untuk tautan di email (wajib di production, https) |
+| `SMTP_URL` | kosong | SMTP untuk pengiriman email, mis. `smtp://localhost:1025` (Mailpit). Kosong: email hanya menumpuk di EmailOutbox |
+| `EMAIL_FROM` | `PatunganKu <no-reply@patunganku.local>` | Pengirim email |
 | `GEMINI_API_KEY` | kosong | Hanya untuk verifikasi struk (lihat bagian Verifikasi struk di bawah) |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Model Gemini untuk verifikasi struk |
 | `AZURE_STORAGE_CONNECTION_STRING` | nilai Azurite di `.env.example` | Penyimpanan struk dan bukti pelunasan |

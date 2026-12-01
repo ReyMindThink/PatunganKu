@@ -11,7 +11,19 @@ const skema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   CORS_ORIGIN: z.string().default("*"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET minimal 32 karakter"),
-  JWT_EXPIRES_IN: z.string().default("1h"),
+  // 15 menit (api-contract 14.1): masa sesi ditopang refresh token berotasi, jadi token akses sengaja pendek.
+  JWT_EXPIRES_IN: z.string().default("15m"),
+  // Alamat frontend untuk menyusun tautan di email (reset sandi, konfirmasi ganti email).
+  APP_BASE_URL: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v.trim() === "" ? undefined : v.trim().replace(/\/+$/, ""))),
+  // Alamat SMTP untuk pekerja outbox, misalnya smtp://localhost:1025 (Mailpit) atau smtps://user:sandi@host:465.
+  SMTP_URL: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v.trim() === "" ? undefined : v.trim())),
+  EMAIL_FROM: z.string().default("PatunganKu <no-reply@patunganku.local>"),
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   DB_ENCRYPT: BOOL.default("false"),
   DB_TRUST_SERVER_CERT: BOOL.default("true"),
@@ -49,7 +61,13 @@ export function bacaEnv(source) {
   if (adaKunciBayar && bacaKunci(kunciBayar) === null) {
     galat.push({ field: "PAYMENT_ENC_KEY", message: "harus base64 dari 32 byte (buat dengan: node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\")" });
   }
+  const baseUrl = d.APP_BASE_URL;
+  if ((baseUrl === undefined) === false && /^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(baseUrl) === false) {
+    galat.push({ field: "APP_BASE_URL", message: "harus alamat http(s) lengkap, misalnya https://patunganku.example.com" });
+  }
   if (d.NODE_ENV === "production") {
+    if (baseUrl === undefined) galat.push({ field: "APP_BASE_URL", message: "wajib di production (alamat frontend untuk tautan email)" });
+    else if (baseUrl.startsWith("https://") === false) galat.push({ field: "APP_BASE_URL", message: "harus https di production" });
     if (adaKunciBayar === false) galat.push({ field: "PAYMENT_ENC_KEY", message: "wajib di production" });
     if (corsOrigin === "*") galat.push({ field: "CORS_ORIGIN", message: "tidak boleh * di production: sebut origin frontend" });
     if ((d.DB_ENCRYPT === "true") === false) galat.push({ field: "DB_ENCRYPT", message: "harus true di production" });
@@ -68,6 +86,9 @@ export function bacaEnv(source) {
       dbEncrypt: d.DB_ENCRYPT === "true",
       dbTrustServerCert: d.DB_TRUST_SERVER_CERT === "true",
       paymentEncKey: kunciBayar ?? null,
+      appBaseUrl: baseUrl ?? null,
+      smtpUrl: d.SMTP_URL ?? null,
+      emailFrom: d.EMAIL_FROM,
     },
   };
 }

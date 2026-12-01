@@ -25,3 +25,17 @@ export const gantiPasswordSchema = z.object({
   currentPassword: passwordLama("Password saat ini wajib diisi"),
   newPassword: passwordBaru,
 });
+
+// Token buram base64url (32 byte menjadi 43 karakter). Batas longgar: isinya dicocokkan lewat hash.
+const tokenBuram = (pesan) => z.string().min(20, pesan).max(200, pesan).regex(/^[A-Za-z0-9_-]+$/, pesan);
+const passwordSaatIni = (pesan) => z.string().min(1, pesan).refine(batasByte, PESAN_BYTE);
+
+export const refreshSchema = z.object({ refreshToken: tokenBuram("refreshToken tidak valid") });
+export const lupaPasswordSchema = z.object({ email });
+export const resetPasswordSchema = z.object({ token: tokenBuram("Token tidak valid"), newPassword: passwordBaru });
+export const gantiEmailSchema = z.object({ newEmail: email, password: passwordSaatIni("Password wajib diisi") });
+export const konfirmasiEmailSchema = z.object({ token: tokenBuram("Token tidak valid") });
+export const hapusAkunSchema = z.object({
+  password: passwordSaatIni("Password wajib diisi"),
+  confirm: z.literal("HAPUS", { error: "Ketik HAPUS untuk mengonfirmasi" }),
+});

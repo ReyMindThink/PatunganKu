@@ -12,6 +12,7 @@ const produksi = {
   DB_ENCRYPT: "true",
   DB_TRUST_SERVER_CERT: "false",
   PAYMENT_ENC_KEY: KUNCI,
+  APP_BASE_URL: "https://patunganku.example.com",
 };
 const medan = (hasil) => hasil.errors.map((e) => e.field);
 
@@ -24,11 +25,14 @@ describe("bacaEnv: bawaan dan bentuk keluaran", () => {
       port: 4000,
       corsOrigin: "*",
       jwtSecret: SECRET,
-      jwtExpiresIn: "1h",
+      jwtExpiresIn: "15m",
       trustProxy: 0,
       dbEncrypt: false,
       dbTrustServerCert: true,
       paymentEncKey: null,
+      appBaseUrl: null,
+      smtpUrl: null,
+      emailFrom: "PatunganKu <no-reply@patunganku.local>",
     });
   });
 
@@ -167,9 +171,18 @@ describe("bacaEnv: aturan production", () => {
     assert.deepEqual(medan(h), ["DB_TRUST_SERVER_CERT"]);
   });
 
-  it("production tanpa mengisi apa pun selain JWT_SECRET melaporkan empat galat", () => {
+  it("production tanpa mengisi apa pun selain JWT_SECRET melaporkan lima galat", () => {
     const h = bacaEnv({ NODE_ENV: "production", JWT_SECRET: SECRET });
-    assert.deepEqual(medan(h).sort(), ["CORS_ORIGIN", "DB_ENCRYPT", "DB_TRUST_SERVER_CERT", "PAYMENT_ENC_KEY"]);
+    assert.deepEqual(medan(h).sort(), ["APP_BASE_URL", "CORS_ORIGIN", "DB_ENCRYPT", "DB_TRUST_SERVER_CERT", "PAYMENT_ENC_KEY"]);
+  });
+
+  it("APP_BASE_URL: wajib https di production, dan bentuknya diperiksa di mana pun", () => {
+    assert.deepEqual(medan(bacaEnv({ ...produksi, APP_BASE_URL: "http://patunganku.example.com" })), ["APP_BASE_URL"]);
+    assert.deepEqual(medan(bacaEnv({ ...dasar, APP_BASE_URL: "bukan alamat" })), ["APP_BASE_URL"]);
+    const h = bacaEnv({ ...dasar, APP_BASE_URL: "http://localhost:5173/", SMTP_URL: "smtp://localhost:1025" });
+    assert.equal(h.ok, true);
+    assert.equal(h.env.appBaseUrl, "http://localhost:5173");
+    assert.equal(h.env.smtpUrl, "smtp://localhost:1025");
   });
 
   it("CORS tidak sah di production hanya satu galat CORS", () => {
