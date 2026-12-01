@@ -10,7 +10,9 @@ import { HttpError } from "../utils/httpError.js";
 const PROMPT = [
   "Kamu memeriksa foto yang diunggah sebagai bukti pembayaran di aplikasi patungan.",
   "Tentukan apakah gambar ini struk atau nota belanja yang asli (bukan foto biasa, screenshot chat, atau dokumen lain).",
-  "Jika ya, baca TOTAL AKHIR yang harus dibayar dalam rupiah sebagai bilangan bulat tanpa titik atau koma.",
+  "Struk dapat berbahasa Indonesia atau Inggris (misalnya Total, Grand Total, Amount Due, Total Bayar, Tagihan).",
+  "Jika ya, baca TOTAL AKHIR yang harus dibayar (setelah diskon, pajak, dan biaya layanan; BUKAN subtotal, tunai yang diberikan, atau kembalian) dalam rupiah sebagai bilangan bulat tanpa titik atau koma.",
+  "Pemisah ribuan bisa titik (Rp 1.234.000) atau koma (IDR 1,234,000); desimal ,00 atau .00 di akhir diabaikan.",
   "Jika bukan struk atau total tidak terbaca jelas, isi total dengan null.",
   "Isi merchant dengan nama toko atau restoran di struk, atau null bila tidak terbaca.",
   "Isi purchasedAt dengan tanggal dan jam transaksi di struk berformat YYYY-MM-DDTHH:mm (waktu setempat di struk), atau null bila tanggal atau jam tidak terbaca jelas.",
