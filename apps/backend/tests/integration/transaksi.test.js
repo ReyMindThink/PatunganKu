@@ -24,7 +24,7 @@ describe("transaksi di SQL Server", () => {
   let server;
   before(async () => {
     const router = buatRouterTransaksi({
-      layanan: buatLayananTransaksi({ db: prisma, ledger: layananLedger }),
+      layanan: buatLayananTransaksi({ db: prisma, ledger: layananLedger, persetujuanSemua: false }),
       requireAuth: buatRequireAuth({ secret: SECRET }),
       requireActiveMember: buatAkses({ db: prisma }).requireActiveMember,
       idempoten: buatIdempotensi({ db: prisma }).idempoten,
@@ -121,7 +121,7 @@ describe("transaksi di SQL Server", () => {
     assert.equal((await kirim(r.base + "/" + t.id, { user: a })).status, 200);
   });
 
-  it("ubah DRAFT: nominal berubah membatalkan verifikasi struk; deskripsi saja tidak; setelah dikirim 409 untuk penalang dan 403 untuk lain", async () => {
+  it("ubah DRAFT: nominal boleh dikoreksi pembayar tanpa mereset verifikasi struk; setelah dikirim 409 untuk penalang dan 403 untuk lain", async () => {
     const r = await buatRuang(2);
     const t = await buatDraft(r);
     await siapKirim(t.id);
@@ -131,8 +131,8 @@ describe("transaksi di SQL Server", () => {
     assert.equal(sama.body.data.receiptStatus, "VERIFIED");
     const baru = await tulis(r.base + "/" + t.id, "PATCH", r.user[0], { amount: 80000 });
     assert.equal(baru.body.data.amount, 80000);
-    assert.equal(baru.body.data.receiptStatus, "PENDING");
-    assert.equal((await prisma.transaction.findUnique({ where: { id: t.id } })).receiptStatus, "PENDING");
+    assert.equal(baru.body.data.receiptStatus, "VERIFIED");
+    assert.equal((await prisma.transaction.findUnique({ where: { id: t.id } })).receiptStatus, "VERIFIED");
     assert.equal((await tulis(r.base + "/" + t.id, "PATCH", r.user[0], {})).status, 400);
     assert.equal((await tulis(r.base + "/" + t.id, "PATCH", r.user[0], { amount: 100000001 })).status, 400);
 

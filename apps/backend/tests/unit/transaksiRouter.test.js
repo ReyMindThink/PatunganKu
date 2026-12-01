@@ -111,7 +111,7 @@ describe("router transaksi", async () => {
     ]) {
       const h = await minta("POST", "/7/transactions", { userId: 1, body });
       assert.equal(h.status, 400, JSON.stringify(body));
-      assert.ok(h.body.errors.some((e) => e.field === field), "field " + field);
+      assert.ok(h.body.errors.some((e) => e.field === field || e.field.startsWith(field + ".")), "field " + field);
     }
     assert.equal(panggilan.length, 0);
     const baik = await minta("POST", "/7/transactions", { userId: 5, body: { description: "  Makan  ", amount: 5000, payerId: 1 } });
@@ -151,7 +151,7 @@ describe("router transaksi", async () => {
 
   it("PATCH tanpa field yang berubah atau dengan mode tak didukung 400 sebelum layanan", async () => {
     const { minta, panggilan } = await mulai();
-    for (const body of [{}, { status: "ACTIVE" }, { mode: "CUSTOM" }, { amount: 0 }]) {
+    for (const body of [{}, { status: "ACTIVE" }, { mode: "ITEMIZED" }, { amount: 0 }]) {
       assert.equal((await minta("PATCH", "/7/transactions/5", { userId: 1, body })).status, 400, JSON.stringify(body));
     }
     assert.equal(panggilan.length, 0);

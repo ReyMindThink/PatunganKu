@@ -24,8 +24,8 @@ describe("buatTransaksiSchema", () => {
     }
   });
 
-  it("mode selain EQUAL_ALL belum didukung; mode tak dikenal dan participants ditolak", () => {
-    for (const m of ["EQUAL_SUBSET", "CUSTOM", "ITEMIZED", "XYZ", ""]) {
+  it("mode selain EQUAL_ALL dan CUSTOM belum didukung; mode tak dikenal dan participants tanpa CUSTOM ditolak", () => {
+    for (const m of ["EQUAL_SUBSET", "ITEMIZED", "XYZ", ""]) {
       assert.equal(ok(buatTransaksiSchema, { description: "x", amount: 5, mode: m }), false, m);
     }
     const hasil = buatTransaksiSchema.safeParse({ description: "x", amount: 5, mode: "ITEMIZED" });
@@ -33,6 +33,34 @@ describe("buatTransaksiSchema", () => {
     for (const p of [[], [1, 2], null, {}, 0]) {
       assert.equal(ok(buatTransaksiSchema, { description: "x", amount: 5, participants: p }), false, JSON.stringify(p));
     }
+  });
+});
+
+describe("mode CUSTOM", () => {
+  const dasar = { description: "x", amount: 100, mode: "CUSTOM" };
+  const bagian = (...jumlah) => jumlah.map((amount, i) => ({ userId: i + 1, amount }));
+  it("participants wajib dan jumlah bagian harus sama dengan nominal", () => {
+    assert.equal(ok(buatTransaksiSchema, dasar), false);
+    assert.equal(ok(buatTransaksiSchema, { ...dasar, participants: bagian(60, 40) }), true);
+    assert.equal(ok(buatTransaksiSchema, { ...dasar, participants: bagian(60, 30) }), false);
+    const h = buatTransaksiSchema.safeParse({ ...dasar, participants: bagian(60, 30) });
+    assert.ok(h.error.issues.some((i) => i.path[0] === "participants" && /sama dengan nominal/.test(i.message)));
+  });
+  it("peserta kembar, bagian nol atau pecahan, userId bukan angka, dan daftar kosong ditolak", () => {
+    for (const p of [[{ userId: 1, amount: 50 }, { userId: 1, amount: 50 }], bagian(100, 0), bagian(99.5, 0.5), [{ userId: "1", amount: 100 }], []]) {
+      assert.equal(ok(buatTransaksiSchema, { ...dasar, participants: p }), false, JSON.stringify(p));
+    }
+  });
+  it("EQUAL_ALL tidak boleh membawa participants", () => {
+    assert.equal(ok(buatTransaksiSchema, { description: "x", amount: 100, participants: bagian(100) }), false);
+    assert.equal(ok(buatTransaksiSchema, { description: "x", amount: 100, mode: "EQUAL_ALL", participants: bagian(100) }), false);
+  });
+  it("ubah: participants dengan nominal harus berjumlah sama; dengan mode selain CUSTOM ditolak; participants saja boleh", () => {
+    assert.equal(ok(ubahTransaksiSchema, { participants: bagian(60, 40) }), true);
+    assert.equal(ok(ubahTransaksiSchema, { amount: 100, participants: bagian(60, 40) }), true);
+    assert.equal(ok(ubahTransaksiSchema, { amount: 90, participants: bagian(60, 40) }), false);
+    assert.equal(ok(ubahTransaksiSchema, { mode: "EQUAL_ALL", participants: bagian(100) }), false);
+    assert.equal(ok(ubahTransaksiSchema, { mode: "CUSTOM", participants: bagian(100), amount: 100 }), true);
   });
 });
 
@@ -44,7 +72,7 @@ describe("ubahTransaksiSchema", () => {
     assert.deepEqual(ubahTransaksiSchema.parse({ description: " a ", mode: "EQUAL_ALL" }), { description: "a", mode: "EQUAL_ALL" });
     assert.equal(ok(ubahTransaksiSchema, { amount: 0 }), false);
     assert.equal(ok(ubahTransaksiSchema, { description: "  " }), false);
-    assert.equal(ok(ubahTransaksiSchema, { mode: "CUSTOM" }), false);
+    assert.equal(ok(ubahTransaksiSchema, { mode: "ITEMIZED" }), false);
     assert.equal(ok(ubahTransaksiSchema, { amount: 5, participants: [] }), false);
   });
 });

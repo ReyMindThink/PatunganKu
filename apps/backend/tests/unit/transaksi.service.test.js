@@ -52,13 +52,19 @@ function buatDb(awal = {}) {
     receiptExtraction: { count: async (arg) => { catat("receiptExtraction.count", arg); return s.ekstraksi; } },
     groupMember: { findMany: async (arg) => { catat("groupMember.findMany", arg); return s.anggota.map((userId) => ({ userId, role: (s.peran ?? {})[userId] ?? "MEMBER" })); } },
     approval: { create: async (arg) => { catat("approval.create", arg.data); return { id: 31, status: "OPEN", decidedAt: null, createdAt: new Date(0), ...arg.data }; } },
-    transactionShare: { create: async ({ data }) => { catat("transactionShare.create", data); s.shares.push({ ...data }); return { id: 1 }; } },
+    transactionShare: {
+      create: async ({ data }) => { catat("transactionShare.create", data); s.shares.push({ ...data }); return { id: 1 }; },
+      deleteMany: async ({ where }) => { catat("transactionShare.deleteMany", where); s.shares = s.shares.filter((x) => x.transactionId !== where.transactionId); return { count: 0 }; },
+      findMany: async ({ where }) => { catat("transactionShare.findMany", where); return s.shares.filter((x) => x.transactionId === where.transactionId).map((x) => ({ userId: x.userId, amount: x.amount })); },
+      updateMany: async ({ where, data }) => { catat("transactionShare.updateMany", { where, data }); s.shares.filter((x) => x.transactionId === where.transactionId).forEach((x) => Object.assign(x, data)); return { count: 1 }; },
+    },
     auditLog: { create: async (arg) => { catat("auditLog.create", arg.data); return { id: 1 }; } },
   };
   const ledger = { catatTanggungan: async (tx, arg) => { catat("ledger.catatTanggungan", arg); } };
   return { db, ledger, s, log };
 }
-const layananDari = (d, jam = 1_000_000) => buatLayananTransaksi({ db: d.db, ledger: d.ledger, sekarang: () => jam });
+// Tes lama berjalan dengan persetujuanSemua false (VERIFIED langsung ACTIVE); alur baru dites terpisah.
+const layananDari = (d, jam = 1_000_000, opsi = {}) => buatLayananTransaksi({ db: d.db, ledger: d.ledger, persetujuanSemua: false, sekarang: () => jam, ...opsi });
 const penalang = { userId: 1, groupId: 7, role: "OWNER" };
 const anggotaBiasa = { userId: 2, groupId: 7, role: "MEMBER" };
 const galat = (status, code) => (e) => e.status === status && e.code === code;
@@ -88,20 +94,19 @@ describe("transaksi: buat, ubah, hapus", () => {
     assert.equal(ambil(d, "transaction.updateMany").length, 0);
   });
 
-  it("ubah: perubahan nominal membatalkan hasil verifikasi struk; deskripsi atau nominal sama tidak", async () => {
+  it("ubah: pembayar boleh mengoreksi nominal hasil baca AI; status verifikasi struk tidak direset", async () => {
     const jalankan = async (perubahan, receiptStatus) => {
       const d = buatDb();
       d.s.transaksi[5].receiptStatus = receiptStatus;
       await layananDari(d).ubah(d.db, penalang, 5, perubahan);
-      return ambil(d, "transaction.updateMany")[0].arg;
+      return { arg: ambil(d, "transaction.updateMany")[0].arg, status: d.s.transaksi[5].receiptStatus };
     };
     const a = await jalankan({ amount: 80000 }, "VERIFIED");
-    assert.deepEqual(a.data, { amount: 80000, receiptStatus: "PENDING" });
-    assert.deepEqual(a.where, { id: 5, groupId: 7, payerId: 1, status: "DRAFT" });
-    assert.deepEqual((await jalankan({ amount: 80000 }, "FAILED")).data, { amount: 80000, receiptStatus: "PENDING" });
-    assert.deepEqual((await jalankan({ amount: 80000 }, "PENDING")).data, { amount: 80000 });
-    assert.deepEqual((await jalankan({ amount: 70000 }, "VERIFIED")).data, { amount: 70000 });
-    assert.deepEqual((await jalankan({ description: "Baru" }, "VERIFIED")).data, { description: "Baru" });
+    assert.deepEqual(a.arg.data, { amount: 80000 });
+    assert.deepEqual(a.arg.where, { id: 5, groupId: 7, payerId: 1, status: "DRAFT" });
+    assert.equal(a.status, "VERIFIED");
+    assert.equal((await jalankan({ amount: 80000 }, "FAILED")).status, "FAILED");
+    assert.deepEqual((await jalankan({ description: "Baru" }, "VERIFIED")).arg.data, { description: "Baru" });
   });
 
   it("ubah: bila status berubah di antara baca dan tulis (updateMany menyentuh 0 baris) 409", async () => {
@@ -144,9 +149,9 @@ describe("transaksi: submit", () => {
     d = siap({ status: "ACTIVE" });
     await assert.rejects(() => layananDari(d).submit(d.db, anggotaBiasa, 5), galat(403, "forbidden"));
     await assert.rejects(() => layananDari(d).submit(d.db, penalang, 5), galat(409, "invalid-state"));
-    d = siap({ status: "PENDING_APPROVAL", receiptUrl: null, receiptStatus: "PENDING", mode: "CUSTOM" });
+    d = siap({ status: "PENDING_APPROVAL", receiptUrl: null, receiptStatus: "PENDING", mode: "ITEMIZED" });
     await assert.rejects(() => layananDari(d).submit(d.db, penalang, 5), galat(409, "invalid-state"));
-    d = siap({ mode: "CUSTOM" });
+    d = siap({ mode: "ITEMIZED" });
     await assert.rejects(() => layananDari(d).submit(d.db, penalang, 5), (e) => e.status === 400 && e.errors[0].field === "mode");
     d = siap({ receiptUrl: null, receiptStatus: "PENDING" });
     await assert.rejects(() => layananDari(d).submit(d.db, penalang, 5), (e) => e.status === 400 && e.errors[0].field === "receipt");
@@ -305,7 +310,7 @@ describe("transaksi: submit dan K26 (metode pembayaran wajib)", () => {
     await assert.rejects(() => layananDari(d).submit(d.db, anggotaBiasa, 5), galat(404, "not-found"));
     d = dengan({ status: "ACTIVE" }, []);
     await assert.rejects(() => layananDari(d).submit(d.db, penalang, 5), galat(409, "invalid-state"));
-    d = dengan({ mode: "CUSTOM" }, []);
+    d = dengan({ mode: "ITEMIZED" }, []);
     await assert.rejects(() => layananDari(d).submit(d.db, penalang, 5), (e) => e.status === 400 && e.errors[0].field === "mode");
     d = dengan({ receiptUrl: null, receiptStatus: "PENDING" }, []);
     await assert.rejects(() => layananDari(d).submit(d.db, penalang, 5), (e) => e.status === 400 && e.errors[0].field === "receipt");
@@ -376,5 +381,75 @@ describe("transaksi: daftar dan detail", () => {
     const hasil = await layananDari(d).detail(anggotaBiasa, 5);
     assert.equal(hasil.participants.length, 2);
     assert.deepEqual(hasil.myShare, { amount: 30000, consent: "ACCEPTED" });
+  });
+});
+
+describe("transaksi: alur struk baru (persetujuan semua, mode CUSTOM, notifikasi)", () => {
+  const baru = (d, notif = []) => buatLayananTransaksi({ db: d.db, ledger: d.ledger, notifikasi: { buat: async (tx, n) => notif.push(n) }, sekarang: () => 1_000_000 });
+  const bagianCustom = [{ userId: 1, amount: 30000 }, { userId: 2, amount: 40000 }];
+
+  it("struk VERIFIED tetap menunggu konfirmasi admin: PENDING_APPROVAL, Approval dibuat, tanpa CHARGE; admin diberi notifikasi", async () => {
+    const d = buatDb();
+    d.s.peran = { 3: "ADMIN" };
+    const notif = [];
+    const hasil = await baru(d, notif).submit(d.db, { userId: 1, groupId: 7, role: "MEMBER" }, 5);
+    assert.equal(d.s.transaksi[5].status, "PENDING_APPROVAL");
+    assert.equal(ambil(d, "ledger.catatTanggungan").length, 0);
+    assert.equal(ambil(d, "approval.create").length, 1);
+    assert.equal(hasil.transaction.status, "PENDING_APPROVAL");
+    assert.equal(notif.length, 1);
+    assert.equal(notif[0].type, "APPROVAL_REQUEST");
+    assert.deepEqual(notif[0].userIds, [3]);
+  });
+
+  it("CUSTOM buat: bagian peserta disimpan sebagai draf; peserta non-anggota 400", async () => {
+    const d = buatDb();
+    d.s.transaksi[9] = { ...d.s.transaksi[5], id: 9, status: "DRAFT", mode: "CUSTOM", receiptUrl: null, receiptStatus: "PENDING" };
+    const hasil = await baru(d).buat(d.db, penalang, { description: "Makan", amount: 70000, mode: "CUSTOM", participants: bagianCustom });
+    assert.deepEqual(d.s.shares.map((x) => [x.userId, x.amount]), [[1, 30000], [2, 40000]]);
+    assert.equal(hasil.mode, "CUSTOM");
+    const d2 = buatDb();
+    await assert.rejects(() => baru(d2).buat(d2.db, penalang, { description: "x", amount: 70000, mode: "CUSTOM", participants: [{ userId: 1, amount: 30000 }, { userId: 99, amount: 40000 }] }), (e) => e.status === 400 && e.errors[0].field === "participants");
+  });
+
+  it("CUSTOM submit: bagian draf dipakai apa adanya, disetujui lalu consent diisi; CHARGE ditunda sampai admin menyetujui", async () => {
+    const d = buatDb({ shares: [{ transactionId: 5, userId: 1, amount: 30000, consent: "PENDING" }, { transactionId: 5, userId: 2, amount: 40000, consent: "PENDING" }] });
+    d.s.transaksi[5].mode = "CUSTOM";
+    await baru(d).submit(d.db, penalang, 5);
+    assert.equal(d.s.transaksi[5].status, "PENDING_APPROVAL");
+    assert.ok(d.s.shares.every((x) => x.consent === "ACCEPTED"));
+    assert.equal(ambil(d, "transactionShare.create").length, 0);
+    assert.equal(ambil(d, "ledger.catatTanggungan").length, 0);
+    assert.equal(JSON.parse(ambil(d, "auditLog.create")[0].arg.newValue).participantCount, 2);
+  });
+
+  it("CUSTOM submit: nominal sudah diedit sehingga jumlah bagian tidak cocok 400; peserta bukan anggota aktif 400; tanpa bagian 400", async () => {
+    for (const [ubah, awal] of [
+      [{ amount: 75000 }, [{ transactionId: 5, userId: 1, amount: 30000 }, { transactionId: 5, userId: 2, amount: 40000 }]],
+      [{}, [{ transactionId: 5, userId: 1, amount: 30000 }, { transactionId: 5, userId: 9, amount: 40000 }]],
+      [{}, []],
+    ]) {
+      const d = buatDb({ shares: awal });
+      Object.assign(d.s.transaksi[5], { mode: "CUSTOM" }, ubah);
+      await assert.rejects(() => baru(d).submit(d.db, penalang, 5), (e) => e.status === 400 && e.errors[0].field === "participants");
+    }
+  });
+
+  it("CUSTOM ubah: nominal berubah tanpa participants diizinkan (diperiksa saat submit); participants tak cocok dengan nominal 400; ke EQUAL_ALL menghapus bagian", async () => {
+    const d = buatDb({ shares: [{ transactionId: 5, userId: 1, amount: 70000 }] });
+    d.s.transaksi[5].mode = "CUSTOM";
+    await baru(d).ubah(d.db, penalang, 5, { amount: 80000 });
+    assert.equal(d.s.transaksi[5].amount, 80000);
+    await assert.rejects(() => baru(d).ubah(d.db, penalang, 5, { participants: [{ userId: 1, amount: 10 }] }), (e) => e.status === 400);
+    await baru(d).ubah(d.db, penalang, 5, { mode: "EQUAL_ALL" });
+    assert.equal(d.s.shares.length, 0);
+    await assert.rejects(() => baru(d).ubah(d.db, penalang, 5, { mode: "CUSTOM" }), (e) => e.status === 400 && e.errors[0].field === "participants");
+  });
+
+  it("hapus draf CUSTOM: bagian dihapus lebih dulu", async () => {
+    const d = buatDb({ shares: [{ transactionId: 5, userId: 1, amount: 70000 }] });
+    d.s.transaksi[5].mode = "CUSTOM";
+    await baru(d).hapus(d.db, penalang, 5);
+    assert.ok(urut(d, "transactionShare.deleteMany", "transaction.deleteMany"));
   });
 });

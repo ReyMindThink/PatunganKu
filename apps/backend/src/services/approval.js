@@ -9,6 +9,7 @@ import { ambilHalaman } from "../utils/pagination.js";
 import { bolehMemilih, tentukanKeputusan } from "../utils/aturanPersetujuan.js";
 import { objekApproval } from "../utils/objekApproval.js";
 import { kursorApprovalSkema } from "../validators/approval.validator.js";
+import { tanpaNotifikasi } from "./notifikasi.js";
 
 const PILIH = {
   id: true, groupId: true, subjectType: true, subjectId: true, rule: true, requestedBy: true,
@@ -20,7 +21,7 @@ const PILIH_SUBJEK = { id: true, description: true, amount: true, mode: true, re
 const konflik = (pesan) => new HttpError(409, "invalid-state", pesan);
 const tidakAda = () => new HttpError(404, "not-found", "Persetujuan tidak ditemukan.");
 
-export function buatLayananApproval({ db, ledger, sekarang = Date.now }) {
+export function buatLayananApproval({ db, ledger, notifikasi = tanpaNotifikasi, sekarang = Date.now }) {
   async function subjekDari(klien, groupId, daftarApproval) {
     const ids = daftarApproval.filter((a) => a.subjectType === "TRANSACTION").map((a) => a.subjectId);
     if (ids.length === 0) return new Map();
@@ -117,7 +118,7 @@ export function buatLayananApproval({ db, ledger, sekarang = Date.now }) {
   // Akibat keputusan pada transaksi. APPROVED: ACTIVE dan CHARGE atas nama penalang asal.
   async function terapkanKeputusan(tx, ctx, a, keputusan) {
     const akhir = keputusan === "APPROVED" ? "ACTIVE" : "REJECTED";
-    const t = await tx.transaction.findFirst({ where: { id: a.subjectId, groupId: a.groupId }, select: { id: true, payerId: true, status: true } });
+    const t = await tx.transaction.findFirst({ where: { id: a.subjectId, groupId: a.groupId }, select: { id: true, payerId: true, status: true, amount: true } });
     if (t === null || (t.status === "PENDING_APPROVAL") === false) throw konflik("Transaksi sudah tidak menunggu persetujuan.");
     const hasil = await tx.transaction.updateMany({
       where: { id: a.subjectId, groupId: a.groupId, status: "PENDING_APPROVAL" },
@@ -136,6 +137,13 @@ export function buatLayananApproval({ db, ledger, sekarang = Date.now }) {
       action: keputusan === "APPROVED" ? "TRANSACTION_APPROVE" : "TRANSACTION_REJECT",
       oldValue: { status: "PENDING_APPROVAL" }, newValue: { status: akhir, approvalId: a.id },
     });
+    // Pemberitahuan: pembayar tahu keputusannya; bila disetujui, seluruh anggota lain tahu ada tagihan baru.
+    await notifikasi.buat(tx, { userIds: [t.payerId], groupId: a.groupId, type: "APPROVAL_DECIDED", payload: { transactionId: a.subjectId, approvalId: a.id, decision: keputusan, amount: t.amount } });
+    if (keputusan === "APPROVED") {
+      const aktif = await tx.groupMember.findMany({ where: { groupId: a.groupId, status: "ACTIVE" }, select: { userId: true } });
+      const lain = aktif.map((m) => m.userId).filter((id) => id !== t.payerId && id !== ctx.userId);
+      await notifikasi.buat(tx, { userIds: lain, groupId: a.groupId, type: "TRANSACTION_ACTIVE", payload: { transactionId: a.subjectId, amount: t.amount, payerId: t.payerId } });
+    }
   }
 
   async function beriSuara(tx, ctx, approvalId, vote) {

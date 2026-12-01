@@ -115,8 +115,12 @@ export function hitungMetrik(baris) {
       else if (b.hasil.total === b.label.total) totalTepat += 1;
       else totalSalah += 1;
       const keputusan = putuskanStruk({ hasil: b.hasil, nominal: b.label.total });
-      if (keputusan.status === "VERIFIED") lolos += 1;
-      alasan[keputusan.reason] = (alasan[keputusan.reason] ?? 0) + 1;
+      // Di aplikasi selisih nominal hanya peringatan (pembayar boleh mengoreksi); di evaluasi, total yang
+      // dibaca AI berbeda dari label berarti AI salah baca, jadi tidak dihitung lolos.
+      const salahBaca = keputusan.status === "VERIFIED" && (keputusan.warnings ?? []).some((w) => w.code === "amount-differs");
+      if (keputusan.status === "VERIFIED" && salahBaca === false) lolos += 1;
+      const sebab = salahBaca ? "total-mismatch" : keputusan.reason;
+      alasan[sebab] = (alasan[sebab] ?? 0) + 1;
     } else if (b.hasil.isReceipt) {
       fp += 1;
     } else {

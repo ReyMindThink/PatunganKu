@@ -29,7 +29,10 @@ export const TRANSAKSI = {
   DESKRIPSI_MAKS: 500,
   KEDALUWARSA_HARI: 7,
   MODE: ["EQUAL_ALL", "EQUAL_SUBSET", "CUSTOM", "ITEMIZED"],
-  MODE_DIDUKUNG: ["EQUAL_ALL"],
+  MODE_DIDUKUNG: ["EQUAL_ALL", "CUSTOM"],
+  // Alur struk baru: setiap transaksi baru menunggu konfirmasi admin, juga yang struknya lolos AI.
+  // Kunci ini false hanya untuk perilaku lama (VERIFIED langsung ACTIVE).
+  PERSETUJUAN_SEMUA: true,
   STATUS: ["DRAFT", "PENDING_APPROVAL", "ACTIVE", "REJECTED", "EXPIRED", "WITHDRAWN", "TAKEN_DOWN"],
 };
 export const APPROVAL = {

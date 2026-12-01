@@ -46,7 +46,7 @@ describe("struk di SQL Server", () => {
 
   before(async () => {
     const ledger = buatLayananLedger({ db: prisma });
-    const transaksi = buatLayananTransaksi({ db: prisma, ledger });
+    const transaksi = buatLayananTransaksi({ db: prisma, ledger, persetujuanSemua: false });
     const struk = buatLayananStruk({ penyimpanan, pemverif, bacaTransaksi: transaksi.bacaDetail });
     const requireAuth = buatRequireAuth({ secret: SECRET });
     const requireActiveMember = buatAkses({ db: prisma }).requireActiveMember;
@@ -217,9 +217,9 @@ describe("struk di SQL Server", () => {
     assert.equal((await unggah(r, (await buatDraft(r)).id, gambar("lain"))).status, 200);
   });
 
-  it("keputusan verifikasi: bukan struk, keyakinan rendah, total tak terbaca, dan total berbeda menjadi FAILED dan tercatat di ekstraksi", async () => {
+  it("keputusan verifikasi: bukan struk, keyakinan rendah, dan total tak terbaca menjadi FAILED dan tercatat di ekstraksi", async () => {
     const r = await buatRuang(2);
-    for (const [ubah, reason] of [[{ isReceipt: false }, "not-a-receipt"], [{ confidence: 0.3 }, "low-confidence"], [{ total: null }, "total-unreadable"], [{ total: 65000 }, "total-mismatch"]]) {
+    for (const [ubah, reason] of [[{ isReceipt: false }, "not-a-receipt"], [{ confidence: 0.3 }, "low-confidence"], [{ total: null }, "total-unreadable"]]) {
       skenario = ubah;
       const { t } = await siapUnggah(r);
       const h = await verifikasi(r, t.id);
@@ -229,6 +229,18 @@ describe("struk di SQL Server", () => {
       assert.equal((await baris(t.id)).receiptStatus, "FAILED", reason);
       assert.equal(JSON.parse((await ekstraksi(t.id))[0].rawJson).decision.reason, reason);
     }
+    skenario = {};
+  });
+
+  it("total struk berbeda dari nominal: tetap VERIFIED dengan peringatan amount-differs (pembayar boleh mengoreksi nominal)", async () => {
+    const r = await buatRuang(2);
+    skenario = { total: 65000 };
+    const { t } = await siapUnggah(r);
+    const h = await verifikasi(r, t.id);
+    assert.equal(h.status, 200);
+    assert.equal(h.body.data.decision.status, "VERIFIED");
+    assert.deepEqual(h.body.data.decision.warnings.map((w) => w.code), ["amount-differs"]);
+    assert.equal((await baris(t.id)).receiptStatus, "VERIFIED");
     skenario = {};
   });
 

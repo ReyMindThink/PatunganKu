@@ -8,6 +8,7 @@ import { catatAudit } from "../utils/audit.js";
 import { detectImageType } from "../utils/imageType.js";
 import { ambilHalaman } from "../utils/pagination.js";
 import { kursorPelunasanSkema } from "../validators/pelunasan.validator.js";
+import { tanpaNotifikasi } from "./notifikasi.js";
 
 const PIHAK = { select: { id: true, name: true } };
 const DENGAN_PIHAK = { sender: PIHAK, receiver: PIHAK };
@@ -33,7 +34,7 @@ export function objekPelunasan(b) {
   };
 }
 
-export function buatLayananPelunasan({ db, ledger, penyimpanan, jam = () => new Date() }) {
+export function buatLayananPelunasan({ db, ledger, penyimpanan, jam = () => new Date(), notifikasi = tanpaNotifikasi }) {
   const tidakAda = () => new HttpError(404, "not-found", "Pelunasan tidak ditemukan.");
   const sudahDiputuskan = () => new HttpError(409, "invalid-state", "Pelunasan ini sudah diputuskan atau dibatalkan.");
 
@@ -95,6 +96,7 @@ export function buatLayananPelunasan({ db, ledger, penyimpanan, jam = () => new 
         action: "PAYMENT_SUBMIT",
         newValue: nilai,
       });
+      await notifikasi.buat(tx, { userIds: [receiverId], groupId: ctx.groupId, type: "PAYMENT_REQUEST", payload: { paymentId: baru.id, senderId: ctx.userId, amount } });
       return objekPelunasan(baru);
     } catch (e) {
       if (nama === null) throw e;
@@ -140,11 +142,12 @@ export function buatLayananPelunasan({ db, ledger, penyimpanan, jam = () => new 
       action: "PAYMENT_CONFIRM",
       newValue: { amount: lama.amount },
     });
+    await notifikasi.buat(tx, { userIds: [lama.senderId], groupId: ctx.groupId, type: "PAYMENT_DECIDED", payload: { paymentId, decision: "CONFIRMED", amount: lama.amount } });
     return objekPelunasan(await tx.paymentConfirmation.findUnique({ where: { id: paymentId }, include: DENGAN_PIHAK }));
   }
 
   // Tolak dan batal: klaim atomik WHERE status PENDING (tanpa ledger, jadi tanpa kunci grup).
-  async function ubahStatus(ctx, paymentId, { kolom, pesan, data, action, reason }) {
+  async function ubahStatus(ctx, paymentId, { kolom, pesan, data, action, reason, kabari }) {
     return db.$transaction(async (tx) => {
       const lama = await bacaMilik(tx, ctx, paymentId);
       if ((lama[kolom] === ctx.userId) === false) throw new HttpError(403, "forbidden", pesan);
@@ -154,6 +157,7 @@ export function buatLayananPelunasan({ db, ledger, penyimpanan, jam = () => new 
       });
       if (klaim.count === 0) throw sudahDiputuskan();
       await catatAudit(tx, { groupId: ctx.groupId, actorId: ctx.userId, entity: "PaymentConfirmation", entityId: paymentId, action, reason });
+      if (kabari !== undefined) await notifikasi.buat(tx, { userIds: [lama.senderId], groupId: ctx.groupId, type: "PAYMENT_DECIDED", payload: { paymentId, decision: kabari, amount: lama.amount } });
       return objekPelunasan(await tx.paymentConfirmation.findUnique({ where: { id: paymentId }, include: DENGAN_PIHAK }));
     });
   }
@@ -165,6 +169,7 @@ export function buatLayananPelunasan({ db, ledger, penyimpanan, jam = () => new 
       data: { status: "REJECTED", rejectReason: reason ?? null, decidedAt: jam() },
       action: "PAYMENT_REJECT",
       reason,
+      kabari: "REJECTED",
     });
 
   const batal = (ctx, paymentId) =>

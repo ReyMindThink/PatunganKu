@@ -5,6 +5,7 @@ import { GRUP } from "../config/constants.js";
 import { HttpError } from "../utils/httpError.js";
 import { catatAudit } from "../utils/audit.js";
 import { buatKodeGrup } from "../utils/kodeGrup.js";
+import { tanpaNotifikasi } from "./notifikasi.js";
 
 const PILIH_GRUP = { id: true, name: true, code: true, createdAt: true, photoUrl: true };
 
@@ -23,7 +24,7 @@ const objekGrup = (g, role, status, jumlah) => ({
   createdAt: g.createdAt,
 });
 
-export function buatLayananGrup({ db, ledger, kode = buatKodeGrup }) {
+export function buatLayananGrup({ db, ledger, kode = buatKodeGrup, notifikasi = tanpaNotifikasi }) {
   // Tabrakan kode dikenali dengan membaca ulang. Dua pembuat yang memilih kode sama persis
   // pada saat yang sama (peluang sekitar 1 banding satu miliar) gagal di constraint unik.
   async function kodeBebas(tx) {
@@ -98,6 +99,12 @@ export function buatLayananGrup({ db, ledger, kode = buatKodeGrup }) {
       await tx.groupMember.update({ where: { id: ada.id }, data: { status: "ACTIVE", role: "MEMBER", leftAt: null, leftReason: null } });
     }
     await catatAudit(tx, { groupId: grup.id, actorId: userId, entity: "Group", entityId: grup.id, action: "GROUP_JOIN", newValue: { rejoin: Boolean(ada) } });
+    // Admin diberi tahu ada anggota baru. Pencarian admin dilewati bila notifikasi tidak dipasang.
+    if (notifikasi !== tanpaNotifikasi) {
+      const admin = await tx.groupMember.findMany({ where: { groupId: grup.id, status: "ACTIVE", role: { in: ["OWNER", "ADMIN"] } }, select: { userId: true } });
+      const saya = await tx.user.findUnique({ where: { id: userId }, select: { name: true } });
+      await notifikasi.buat(tx, { userIds: admin.map((a) => a.userId), groupId: grup.id, type: "MEMBER_JOINED", payload: { userId, name: saya?.name ?? null } });
+    }
     return { outcome: "JOINED", group: { id: grup.id, name: grup.name }, requestId: null };
   }
 

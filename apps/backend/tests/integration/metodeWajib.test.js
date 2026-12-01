@@ -22,7 +22,7 @@ describe("K26: metode pembayaran wajib saat submit, di SQL Server", () => {
   let server;
   before(async () => {
     const router = buatRouterTransaksi({
-      layanan: buatLayananTransaksi({ db: prisma, ledger: buatLayananLedger({ db: prisma }) }),
+      layanan: buatLayananTransaksi({ db: prisma, ledger: buatLayananLedger({ db: prisma }), persetujuanSemua: false }),
       requireAuth: buatRequireAuth({ secret: SECRET }),
       requireActiveMember: buatAkses({ db: prisma }).requireActiveMember,
       idempoten: buatIdempotensi({ db: prisma }).idempoten,

@@ -30,7 +30,7 @@ describe("persetujuan di SQL Server", () => {
     const idempoten = buatIdempotensi({ db: prisma }).idempoten;
     const layananApproval = buatLayananApproval({ db: prisma, ledger: layananLedger });
     server = await mulaiAplikasi((app) => {
-      app.use("/api/groups", buatRouterTransaksi({ layanan: buatLayananTransaksi({ db: prisma, ledger: layananLedger }), requireAuth, requireActiveMember, idempoten }));
+      app.use("/api/groups", buatRouterTransaksi({ layanan: buatLayananTransaksi({ db: prisma, ledger: layananLedger, persetujuanSemua: false }), requireAuth, requireActiveMember, idempoten }));
       app.use("/api/groups", buatRouterApproval({ layanan: layananApproval, requireAuth, requireActiveMember, idempoten }));
       app.use("/api/me", buatRouterRingkasan({ jumlahPerluSuara: layananApproval.jumlahPerluSuara, requireAuth }));
     });

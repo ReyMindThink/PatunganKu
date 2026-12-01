@@ -13,6 +13,7 @@ const TABEL = [
   "User", "Group", "GroupMember", "Transaction", "TransactionShare",
   "PaymentConfirmation", "LedgerEntry", "AuditLog", "ReceiptExtraction", "ReceiptItem",
   "Approval", "ApprovalVote", "Notification", "PaymentMethod", "IdempotencyKey",
+  "RefreshToken", "AccountToken", "EmailOutbox",
 ];
 
 const CHECK = [
@@ -28,6 +29,7 @@ const CHECK = [
   "CK_ApprovalVote_vote", "CK_Notification_payload", "CK_AuditLog_oldValue",
   "CK_AuditLog_newValue", "CK_PaymentMethod_kind", "CK_PaymentMethod_details",
   "CK_IdempotencyKey_state", "CK_IdempotencyKey_completed",
+  "CK_AccountToken_purpose", "CK_AccountToken_newEmail", "CK_EmailOutbox_status", "CK_EmailOutbox_payload",
 ];
 
 const TRIGGER = [
@@ -37,7 +39,7 @@ const TRIGGER = [
 const INDEKS = ["UX_GroupMember_OneActiveOwner", "UX_LedgerEntry_Reverses"];
 
 describe("skema v2 di SQL Server", () => {
-  it("memuat 15 tabel model dan tabel riwayat migration", async () => {
+  it("memuat tabel model (termasuk sesi akun dan outbox email) dan tabel riwayat migration", async () => {
     const baris = await prisma.$queryRaw`SELECT name FROM sys.tables`;
     const ada = new Set(baris.map((b) => b.name));
     for (const tabel of [...TABEL, "_prisma_migrations"]) {
@@ -55,7 +57,17 @@ describe("skema v2 di SQL Server", () => {
     assert.equal(m.batal, null);
   });
 
-  it("memuat 37 CHECK bernama dan semuanya aktif", async () => {
+  it("mencatat migration sesi akun, notifikasi, dan foto grup sebagai selesai", async () => {
+    const baris = await prisma.$queryRaw`
+      SELECT migration_name AS nama, finished_at AS selesai, rolled_back_at AS batal
+      FROM _prisma_migrations`;
+    const m = baris.find((b) => b.nama === "20261202000000_sesi_akun_notifikasi_foto");
+    assert.ok(m, "migration sesi akun tidak tercatat");
+    assert.ok(m.selesai, "migration sesi akun belum selesai");
+    assert.equal(m.batal, null);
+  });
+
+  it("memuat semua CHECK bernama dan semuanya aktif", async () => {
     const baris = await prisma.$queryRaw`SELECT name, is_disabled AS mati FROM sys.check_constraints`;
     const peta = new Map(baris.map((b) => [b.name, Boolean(b.mati)]));
     for (const nama of CHECK) {

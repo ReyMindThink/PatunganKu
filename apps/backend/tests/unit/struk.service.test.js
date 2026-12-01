@@ -179,9 +179,9 @@ describe("struk: verifikasi", () => {
     assert.equal(hasil.transaction.receiptStatus, "VERIFIED");
   });
 
-  it("keputusan gagal ditulis ke transaksi dan ekstraksi: bukan struk, keyakinan rendah, total tak terbaca, total berbeda", async () => {
+  it("keputusan gagal ditulis ke transaksi dan ekstraksi: bukan struk, keyakinan rendah, total tak terbaca", async () => {
     const dasar = { isReceipt: true, total: 70000, confidence: 0.9, merchant: null, purchasedAt: null, aiModel: "m", promptVersion: "p" };
-    for (const [ubah, reason] of [[{ isReceipt: false }, "not-a-receipt"], [{ confidence: 0.2 }, "low-confidence"], [{ total: null }, "total-unreadable"], [{ total: 69000 }, "total-mismatch"]]) {
+    for (const [ubah, reason] of [[{ isReceipt: false }, "not-a-receipt"], [{ confidence: 0.2 }, "low-confidence"], [{ total: null }, "total-unreadable"]]) {
       const d = siapDiverifikasi({}, { hasil: { ...dasar, ...ubah } });
       const hasil = await d.layanan.verifikasi(d.tx, penalang, 5);
       assert.equal(d.s.transaksi[5].receiptStatus, "FAILED", reason);
@@ -189,6 +189,14 @@ describe("struk: verifikasi", () => {
       assert.equal(JSON.parse(d.s.ekstraksi[0].rawJson).decision.reason, reason);
       assert.equal(ambil(d, "transaction.updateMany")[0].arg.data.fingerprint, null, "tanpa merchant dan waktu tidak ada fingerprint: " + reason);
     }
+  });
+
+  it("total struk berbeda dari nominal: tetap VERIFIED dengan peringatan amount-differs (pembayar boleh mengoreksi nominal)", async () => {
+    const d = siapDiverifikasi({}, { hasil: { isReceipt: true, total: 69000, confidence: 0.9, merchant: null, purchasedAt: null, aiModel: "m", promptVersion: "p" } });
+    const hasil = await d.layanan.verifikasi(d.tx, penalang, 5);
+    assert.equal(d.s.transaksi[5].receiptStatus, "VERIFIED");
+    assert.deepEqual(hasil.decision.warnings, [{ code: "amount-differs", receiptTotal: 69000, amount: 70000 }]);
+    assert.deepEqual(hasil.detected, { total: 69000, confidence: 0.9 });
   });
 
   it("isi mirip struk lain di grup: NEEDS_REVIEW possible-duplicate dengan existingTransactionId; pencarian memakai fingerprint, status, dan bukan dirinya", async () => {

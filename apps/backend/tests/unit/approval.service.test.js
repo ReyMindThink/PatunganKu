@@ -402,3 +402,23 @@ describe("approval: daftar dan ringkasan", () => {
     assert.deepEqual(ambil(d, "approval.findMany")[0].arg.where, { groupId: { in: [7, 8] }, status: "OPEN", expiresAt: { gt: new Date(SEKARANG) }, requestedBy: { not: 1 }, votes: { none: { userId: 1 } } });
   });
 });
+
+describe("approval: notifikasi grup", () => {
+  const dgnNotif = (d, notif) => buatLayananApproval({ db: d.db, ledger: d.ledger, notifikasi: { buat: async (tx, n) => notif.push(n) }, sekarang: () => SEKARANG });
+
+  it("disetujui: pembayar tahu keputusan; anggota lain (bukan pembayar dan bukan admin pemutus) tahu ada tagihan baru", async () => {
+    const d = buatDb({ keanggotaan: [{ userId: 1 }, { userId: 2 }, { userId: 3 }, { userId: 4 }] });
+    const notif = [];
+    await dgnNotif(d, notif).beriSuara(d.db, admin, 31, "APPROVE");
+    assert.deepEqual(notif.map((n) => [n.type, n.userIds]), [["APPROVAL_DECIDED", [2]], ["TRANSACTION_ACTIVE", [3, 4]]]);
+    assert.equal(notif[0].payload.decision, "APPROVED");
+    assert.equal(notif[0].payload.amount, 70000);
+  });
+
+  it("ditolak: hanya pembayar diberi tahu", async () => {
+    const d = buatDb({ keanggotaan: [{ userId: 1 }, { userId: 2 }, { userId: 3 }] });
+    const notif = [];
+    await dgnNotif(d, notif).beriSuara(d.db, admin, 31, "REJECT");
+    assert.deepEqual(notif.map((n) => [n.type, n.userIds, n.payload.decision]), [["APPROVAL_DECIDED", [2], "REJECTED"]]);
+  });
+});
