@@ -334,20 +334,29 @@ Satu hal teknis yang perlu diketahui: modul AI tidak mengirim angka keyakinan, j
 
 Jangan dikerjakan sekarang. Masing-masing sudah saya periksa di kode.
 
-| Hal | Bukti bahwa belum ada |
-|---|---|
-| Socket.IO dan semua event real-time | `socket.io` bukan dependensi backend, tidak ada di `src/` |
-| Mode ITEMIZED dan EQUAL_SUBSET | `MODE_DIDUKUNG` hanya `EQUAL_ALL` dan `CUSTOM` |
-| Chat grup | tidak ada router, tidak ada tabel |
-| Dana kelompok | tidak ada router |
-| Pengingat utang | tidak ada endpoint |
-| Revisi, tarik pengajuan, takedown sebagai endpoint sendiri | tidak ada; pembatalan transaksi sekarang lewat komplain yang diterima admin |
-| `GET /me/history` | tidak ada |
-| `GET .../extraction` | tidak ada; diganti field `receipt` |
-| Email produksi | 503 selama `SMTP_URL` kosong |
-| `refreshMode: "COOKIE"` | server hanya mengirim `NONE` atau `BODY` |
+**Dibatalkan — tidak akan dibuat, jadi hapus layarnya dari rencana:**
 
-Karena Socket.IO belum ada, layar yang perlu terbarui sendiri harus mengambil ulang data lewat REST: saat layar dibuka, dan setelah setiap aksi tulis. Folder `src/features/chat` di frontend juga perlu ditinjau, karena rapat memutuskan detail grup berbentuk umpan notifikasi, bukan chat.
+| Hal | Apa itu | Keterangan |
+|---|---|---|
+| Chat grup | ruang obrolan di dalam grup | Diganti umpan notifikasi di halaman detail grup. Folder `src/features/chat` sudah tidak terpakai. |
+| Pengingat utang | tombol "tagih" yang mengirim pengingat ke yang berutang | Dibatalkan. |
+| Dana kelompok | kas bersama milik grup, dipakai menalangi lalu diganti anggota | Dibatalkan. |
+
+**Belum dibuat — mungkin menyusul, tapi jangan dikerjakan sekarang:**
+
+| Hal | Apa itu | Bukti bahwa belum ada |
+|---|---|---|
+| Socket.IO | sambungan yang membuat layar ikut berubah sendiri saat anggota lain melakukan sesuatu, tanpa perlu muat ulang | `socket.io` bukan dependensi backend dan tidak ada di `src/` |
+| Mode ITEMIZED | pembagian per barang: tiap orang mencentang barang yang dia ambil dari daftar nota | `MODE_DIDUKUNG` hanya `EQUAL_ALL` dan `CUSTOM` |
+| Mode EQUAL_SUBSET | dibagi rata, tapi hanya ke sebagian anggota yang dipilih | sama seperti di atas |
+| Revisi transaksi | pengaju memperbaiki transaksi yang sudah dikirim, lalu disetujui ulang | tidak ada endpoint; pembatalan sekarang lewat komplain yang diterima admin, transaksinya jadi `TAKEN_DOWN` |
+| Tarik pengajuan dan takedown sebagai endpoint sendiri | membatalkan transaksi yang sedang menunggu persetujuan | tidak ada; jalurnya lewat komplain |
+| `GET /me/history` | riwayat pribadi lintas grup | tidak ada |
+| `GET .../extraction` | hasil baca struk sebagai endpoint terpisah | tidak ada; diganti field `receipt` di detail transaksi |
+| Email produksi | pengiriman email sungguhan untuk reset sandi dan ganti email | 503 selama `SMTP_URL` kosong |
+| `refreshMode: "COOKIE"` | token disimpan di cookie, bukan di body | server hanya mengirim `NONE` atau `BODY` |
+
+Karena Socket.IO belum ada, layar yang perlu terbarui sendiri harus mengambil ulang data lewat REST: saat layar dibuka, dan setelah setiap aksi tulis. Itu sudah cukup untuk demo dan untuk pemakaian sungguhan pada skala grup kecil; yang hilang hanya kesan "langsung berubah" tanpa aksi apa pun dari pengguna.
 
 ## 8. Tipe mock sekarang dibanding respons sungguhan
 

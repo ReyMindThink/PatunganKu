@@ -36,10 +36,18 @@ async function kumpulkan(argumen) {
   return hasil;
 }
 
-const berkas = await kumpulkan(process.argv.slice(2));
-if (berkas.length === 0) {
+const argumen = process.argv.slice(2);
+if (argumen.length === 0) {
   console.error("Pakai: node scripts/uji-pembaca-struk.mjs <berkas-atau-folder> ...");
   console.error("Ekstensi yang dibaca: " + Object.keys(JENIS).join(", "));
+  process.exit(1);
+}
+
+const berkas = await kumpulkan(argumen);
+if (berkas.length === 0) {
+  console.error("Tidak ada gambar yang bisa dibaca di: " + argumen.join(", "));
+  console.error("Ekstensi yang dikenali: " + Object.keys(JENIS).join(", "));
+  console.error("Taruh dulu foto strukmu di folder itu, lalu jalankan lagi.");
   process.exit(1);
 }
 
