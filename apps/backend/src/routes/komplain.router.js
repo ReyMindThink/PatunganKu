@@ -2,7 +2,7 @@
 // dan Idempotency-Key untuk aksi tulis. Pembatasan siapa melihat apa dilakukan layanan.
 import { Router } from "express";
 import { validate } from "../middlewares/validate.js";
-import { kirim } from "../utils/respond.js";
+import { halaman, kirim } from "../utils/respond.js";
 import { ajukanKomplainSchema, daftarKomplainQuery, komplainGrupParams, komplainParams, komplainTransaksiParams, putusanKomplainSchema } from "../validators/komplain.validator.js";
 
 const ctxDari = (req) => ({ userId: req.user.id, groupId: req.membership.groupId, role: req.membership.role });
@@ -23,7 +23,8 @@ export function buatRouterKomplain({ layanan, requireAuth, requireActiveMember, 
   );
 
   r.get("/:groupId/complaints", anggota, validate({ params: komplainGrupParams, query: daftarKomplainQuery }), async (req, res) => {
-    kirim(res, await layanan.daftar(ctxDari(req), req.valid.query));
+    const hasil = await layanan.daftar(ctxDari(req), req.valid.query);
+    halaman(res, hasil.data, { nextCursor: hasil.nextCursor, hasMore: hasil.hasMore });
   });
 
   r.get("/:groupId/complaints/:complaintId", anggota, validate({ params: komplainParams }), async (req, res) => {

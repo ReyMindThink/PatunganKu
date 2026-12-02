@@ -80,6 +80,7 @@ describe("komplain transaksi di SQL Server", () => {
 
     const dilihatAdmin = await kirim(r.base + "/complaints", { user: r.pemilik });
     assert.equal(dilihatAdmin.body.data.length, 1);
+    assert.deepEqual(dilihatAdmin.body.page, { nextCursor: null, hasMore: false });
     const dilihatPenalang = await kirim(r.base + "/complaints", { user: r.penalang });
     assert.deepEqual(dilihatPenalang.body.data, []);
   });

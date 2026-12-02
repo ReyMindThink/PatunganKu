@@ -13,7 +13,12 @@ const dbPalsu = { groupMember: { findUnique: async ({ where }) => tabel[where.gr
 
 describe("router komplain", async () => {
   const panggilan = [];
-  const layanan = new Proxy({}, { get: (_, n) => async (...args) => { panggilan.push({ n, args }); return { n }; } });
+  const layanan = new Proxy({}, {
+    get: (_, n) => async (...args) => {
+      panggilan.push({ n, args });
+      return n === "daftar" ? { data: [{ id: 9 }], nextCursor: "kursor", hasMore: true } : { n };
+    },
+  });
   const idempoten = (aksi) => async (req, res) => {
     const h = await aksi(req, {});
     return res.status(h.status).json(h.body);
@@ -93,6 +98,12 @@ describe("router komplain", async () => {
     bersih();
     assert.equal((await minta("GET", "/7/complaints", 1)).status, 200);
     assert.deepEqual(panggilan[0].args[1], { limit: 20 });
+  });
+
+  it("daftar memakai amplop paginasi yang sama dengan endpoint berkursor lain", async () => {
+    bersih();
+    const h = await minta("GET", "/7/complaints", 1);
+    assert.deepEqual(h.body, { data: [{ id: 9 }], page: { nextCursor: "kursor", hasMore: true } });
   });
 
   it("limit di atas batas ditolak 400, bukan dipotong diam-diam", async () => {
