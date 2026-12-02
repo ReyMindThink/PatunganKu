@@ -61,6 +61,8 @@ const struk = buatPenyimpananBlob("receipts");
 export const uploadReceipt = struk.simpan;
 export const downloadReceipt = struk.unduhResponse;
 export const readReceiptBuffer = struk.baca;
+// Isi beserta tipenya, dipakai endpoint yang menampilkan foto struk ke anggota grup.
+export const readReceiptFile = struk.unduh;
 export const deleteReceipt = struk.hapus;
 
 // Bukti pelunasan (api-contract 10.4): container privat, dibaca hanya lewat endpoint backend.

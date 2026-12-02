@@ -14,7 +14,33 @@ const PILIH = { id: true, groupId: true, payerId: true, amount: true, status: tr
 const konflik = (pesan) => new HttpError(409, "invalid-state", pesan);
 const hulu = (pesan) => new HttpError(502, "upstream-error", pesan);
 
-export function buatLayananStruk({ penyimpanan, pemverif, bacaTransaksi }) {
+// Tipe yang kita unggah sendiri; selain itu blob dilayani sebagai octet-stream supaya browser
+// tidak menebak-nebak isinya.
+const TIPE_GAMBAR = ["image/jpeg", "image/png", "image/webp"];
+const PILIH_BARANG = { id: true, name: true, qty: true, unitPrice: true, subtotal: true };
+const PILIH_EKSTRAKSI_BARANG = { id: true, version: true, source: true, createdAt: true, items: { select: PILIH_BARANG, orderBy: { id: "asc" } } };
+
+// unitPrice hanya pelengkap: yang menentukan adalah subtotal (total baris), sama seperti keluaran
+// modul AI. Bila pemanggil tidak mengirimnya, diisi hasil bagi yang pas, selain itu 0.
+const hargaSatuan = (b) => (Number.isInteger(b.unitPrice) ? b.unitPrice : (b.subtotal % b.qty === 0 ? b.subtotal / b.qty : 0));
+
+// amount adalah nominal transaksi, dan itulah angka yang menentukan. Jumlah harga baris boleh
+// berbeda darinya: selisihnya adalah pajak, biaya layanan, atau diskon, bukan kesalahan.
+function objekBarang(e, amount) {
+  const items = e === null || e === undefined ? [] : e.items;
+  const itemsTotal = items.reduce((jumlah, b) => jumlah + b.subtotal, 0);
+  return {
+    source: e === null || e === undefined ? null : e.source,
+    version: e === null || e === undefined ? null : e.version,
+    savedAt: e === null || e === undefined ? null : e.createdAt,
+    items,
+    itemsTotal,
+    amount,
+    difference: amount - itemsTotal,
+  };
+}
+
+export function buatLayananStruk({ db = null, penyimpanan, pemverif, bacaTransaksi }) {
   async function unggah(tx, ctx, transactionId, { buffer }) {
     const t = await muatTransaksi(tx, ctx, transactionId, { tulis: true, pilih: PILIH });
     if ((t.status === "DRAFT") === false) throw konflik("Struk hanya dapat diunggah pada transaksi DRAFT.");
@@ -102,5 +128,71 @@ export function buatLayananStruk({ penyimpanan, pemverif, bacaTransaksi }) {
     return { transaction: await bacaTransaksi(tx, ctx, transactionId), decision: keputusan, detected: { total: hasil.total, confidence: hasil.confidence } };
   }
 
-  return { unggah, verifikasi };
+  // Daftar barang hasil suntingan penalang disimpan sebagai versi ekstraksi baru bersumber PAYER.
+  // Bacaan AI yang asli tetap utuh sebagai versi sebelumnya, sehingga admin yang mengonfirmasi dapat
+  // membandingkan apa yang dibaca AI dengan apa yang diubah penalang. Tidak ada baris audit
+  // tersendiri: ekstraksi itu sendiri tambah-saja dan sudah membawa createdBy serta waktunya.
+  async function simpanBarang(tx, ctx, transactionId, { items, merchant }) {
+    const t = await muatTransaksi(tx, ctx, transactionId, { tulis: true, pilih: PILIH });
+    if ((t.status === "DRAFT") === false) throw konflik("Daftar barang hanya dapat diubah selama transaksi masih DRAFT.");
+    const terakhir = await tx.receiptExtraction.findFirst({
+      where: { transactionId },
+      orderBy: { version: "desc" },
+      select: { version: true, merchant: true },
+    });
+    const jumlahBaris = items.reduce((jumlah, b) => jumlah + b.subtotal, 0);
+    const e = await tx.receiptExtraction.create({
+      data: {
+        transactionId,
+        version: (terakhir === null ? 0 : terakhir.version) + 1,
+        source: "PAYER",
+        createdBy: ctx.userId,
+        merchant: merchant === undefined ? (terakhir === null ? null : terakhir.merchant) : merchant,
+        total: t.amount,
+        arithmeticOk: jumlahBaris === t.amount,
+        items: { create: items.map((b) => ({ name: b.name, qty: b.qty, unitPrice: hargaSatuan(b), subtotal: b.subtotal })) },
+      },
+      select: PILIH_EKSTRAKSI_BARANG,
+    });
+    return objekBarang(e, t.amount);
+  }
+
+  // Suntingan penalang selalu menang atas bacaan AI, termasuk ketika ia mengosongkan daftarnya.
+  // Aturan siapa boleh membaca mengikuti muatTransaksi: draf hanya penalangnya, selain itu anggota.
+  async function barang(ctx, transactionId) {
+    if (db === null) throw new Error("layanan struk: db belum disuntikkan");
+    const t = await muatTransaksi(db, ctx, transactionId, { pilih: PILIH });
+    const suntingan = await db.receiptExtraction.findFirst({
+      where: { transactionId, source: "PAYER" },
+      orderBy: { version: "desc" },
+      select: PILIH_EKSTRAKSI_BARANG,
+    });
+    const dipakai =
+      suntingan ??
+      (await db.receiptExtraction.findFirst({
+        where: { transactionId, items: { some: {} } },
+        orderBy: { version: "desc" },
+        select: PILIH_EKSTRAKSI_BARANG,
+      }));
+    return objekBarang(dipakai, t.amount);
+  }
+
+  // Foto struk untuk riwayat, layar konfirmasi admin, dan layar komplain. Aturan siapa boleh
+  // melihat mengikuti muatTransaksi: draf hanya penalangnya, transaksi lain seluruh anggota.
+  // Alamat blob tidak pernah keluar dari backend; yang dikirim hanya isinya.
+  async function foto(ctx, transactionId) {
+    if (db === null) throw new Error("layanan struk: db belum disuntikkan");
+    const t = await muatTransaksi(db, ctx, transactionId, { pilih: PILIH });
+    if (t.receiptUrl === null) throw new HttpError(404, "not-found", "Transaksi ini belum memiliki foto struk.");
+    let isi;
+    try {
+      isi = await penyimpanan.unduh(t.receiptUrl);
+    } catch (e) {
+      if (Boolean(e) && e.statusCode === 404) throw new HttpError(404, "not-found", "Berkas foto struk tidak ditemukan.");
+      throw e;
+    }
+    return { buffer: isi.buffer, tipe: TIPE_GAMBAR.includes(isi.tipe) ? isi.tipe : "application/octet-stream" };
+  }
+
+  return { unggah, verifikasi, simpanBarang, barang, foto };
 }
