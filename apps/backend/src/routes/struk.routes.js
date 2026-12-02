@@ -21,6 +21,7 @@ const pemverif = alamatPembaca
   ? buatPembacaStrukLokal({ baseUrl: alamatPembaca })
   : buatPemverifGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" });
 const layanan = buatLayananStruk({
+  db: prisma,
   penyimpanan: { simpan: uploadReceipt, baca: readReceiptBuffer, hapus: deleteReceipt },
   pemverif,
   bacaTransaksi: transaksi.bacaDetail,

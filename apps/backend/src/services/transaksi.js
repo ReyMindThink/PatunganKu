@@ -39,7 +39,9 @@ export function buatLayananTransaksi({ db, ledger, notifikasi = tanpaNotifikasi,
       select: {
         ...PILIH,
         shares: { select: { userId: true, amount: true, consent: true, user: { select: { id: true, name: true } } }, orderBy: { userId: "asc" } },
-        extractions: { select: PILIH_EKSTRAKSI, orderBy: { version: "desc" }, take: 1 },
+        // Hanya bacaan AI: versi suntingan penalang (source PAYER) tidak boleh menutup alasan
+        // kegagalan AI yang perlu dibaca admin saat mengonfirmasi.
+        extractions: { where: { source: "AI" }, select: PILIH_EKSTRAKSI, orderBy: { version: "desc" }, take: 1 },
       },
     });
     const terakhir = (t.extractions ?? [])[0] ?? null;

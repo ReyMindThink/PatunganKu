@@ -47,7 +47,7 @@ describe("struk di SQL Server", () => {
   before(async () => {
     const ledger = buatLayananLedger({ db: prisma });
     const transaksi = buatLayananTransaksi({ db: prisma, ledger, persetujuanSemua: false });
-    const struk = buatLayananStruk({ penyimpanan, pemverif, bacaTransaksi: transaksi.bacaDetail });
+    const struk = buatLayananStruk({ db: prisma, penyimpanan, pemverif, bacaTransaksi: transaksi.bacaDetail });
     const requireAuth = buatRequireAuth({ secret: SECRET });
     const requireActiveMember = buatAkses({ db: prisma }).requireActiveMember;
     const idempoten = buatIdempotensi({ db: prisma }).idempoten;
@@ -342,5 +342,59 @@ describe("struk di SQL Server", () => {
     assert.equal(ulang.res.headers.get("idempotent-replay"), "true");
     assert.equal(panggilanGemini - sebelum, 1);
     assert.equal((await ekstraksi(t.id)).length, 1);
+  });
+
+  it("daftar barang: suntingan penalang tersimpan sebagai versi PAYER, bacaan AI tetap utuh, dan selisihnya dilaporkan", async () => {
+    const r = await buatRuang(2);
+    const t = await siapUnggah(r, 70000);
+    assert.equal((await verifikasi(r, t.id)).status, 200);
+    const url = r.base + "/" + t.id + "/receipt/items";
+
+    const kosong = await kirim(url, { user: r.user[0] });
+    assert.equal(kosong.status, 200);
+    assert.deepEqual([kosong.body.data.source, kosong.body.data.items], [null, []]);
+
+    const isi = { items: [{ name: "Nasi Goreng", qty: 1, subtotal: 25000 }, { name: "Es Teh", qty: 2, subtotal: 10000 }] };
+    const simpan = await tulis(url, "PUT", r.user[0], isi);
+    assert.equal(simpan.status, 200);
+    assert.equal(simpan.body.data.source, "PAYER");
+    assert.deepEqual([simpan.body.data.itemsTotal, simpan.body.data.amount, simpan.body.data.difference], [35000, 70000, 35000]);
+    assert.deepEqual(simpan.body.data.items.map((b) => [b.name, b.qty, b.unitPrice, b.subtotal]), [["Nasi Goreng", 1, 25000, 25000], ["Es Teh", 2, 5000, 10000]]);
+
+    const versi = await prisma.receiptExtraction.findMany({ where: { transactionId: t.id }, orderBy: { version: "asc" }, select: { version: true, source: true, arithmeticOk: true } });
+    assert.deepEqual(versi, [
+      { version: 1, source: "AI", arithmeticOk: null },
+      { version: 2, source: "PAYER", arithmeticOk: false },
+    ]);
+
+    // Keputusan AI tetap terbaca di detail transaksi meski versi terbaru bersumber PAYER.
+    const detail = await kirim(r.base + "/" + t.id, { user: r.user[0] });
+    assert.equal(detail.body.data.receipt.decision, "VERIFIED");
+    assert.equal(detail.body.data.receipt.detected.total, 70000);
+
+    // Anggota lain belum boleh membaca draf, tetapi boleh setelah transaksi aktif.
+    assert.equal((await kirim(url, { user: r.user[1] })).status, 404);
+    assert.equal((await kirimTrx(r, t.id)).status, 200);
+    const dilihatAnggota = await kirim(url, { user: r.user[1] });
+    assert.equal(dilihatAnggota.status, 200);
+    assert.deepEqual(dilihatAnggota.body.data.items.map((b) => b.name), ["Nasi Goreng", "Es Teh"]);
+    assert.equal((await tulis(url, "PUT", r.user[0], { items: [] })).status, 409);
+  });
+
+  it("daftar barang: mengosongkan daftar tidak kembali ke bacaan AI; bukan penalang dan grup lain ditolak", async () => {
+    const r = await buatRuang(2);
+    const t = await siapUnggah(r, 70000);
+    assert.equal((await verifikasi(r, t.id)).status, 200);
+    const url = r.base + "/" + t.id + "/receipt/items";
+
+    await tulis(url, "PUT", r.user[0], { items: [{ name: "Mie Ayam", qty: 1, subtotal: 20000 }] });
+    const dikosongkan = await tulis(url, "PUT", r.user[0], { items: [] });
+    assert.equal(dikosongkan.status, 200);
+    assert.deepEqual([dikosongkan.body.data.source, dikosongkan.body.data.items, dikosongkan.body.data.itemsTotal], ["PAYER", [], 0]);
+    assert.deepEqual((await kirim(url, { user: r.user[0] })).body.data.items, []);
+
+    assert.equal((await tulis(url, "PUT", r.user[1], { items: [] })).status, 404);
+    const lain = await buatRuang(1);
+    assert.equal((await tulis(lain.base + "/" + t.id + "/receipt/items", "PUT", lain.user[0], { items: [] })).status, 404);
   });
 });

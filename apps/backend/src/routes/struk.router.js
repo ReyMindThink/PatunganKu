@@ -10,8 +10,10 @@ import { STRUK } from "../config/constants.js";
 import { buatPembatas } from "../middlewares/rateLimit.js";
 import { validate } from "../middlewares/validate.js";
 import { HttpError } from "../utils/httpError.js";
+import { kirim } from "../utils/respond.js";
 import { sha256Hex } from "../utils/sidikStruk.js";
 import { idParam } from "../validators/common.js";
+import { simpanBarangStrukSchema } from "../validators/struk.validator.js";
 
 const ctxDari = (req) => ({ userId: req.user.id, groupId: req.membership.groupId, role: req.membership.role });
 
@@ -53,6 +55,16 @@ export function buatRouterStruk({ layanan, requireAuth, requireActiveMember, ide
     status: 200,
     body: { data: await layanan.verifikasi(tx, ctxDari(req), req.valid.params.transactionId) },
   })));
+
+  // Daftar barang hasil parsing yang disunting penalang. PUT hanya untuk penalang pada draf;
+  // GET mengikuti aturan baca transaksi, jadi layar komplain pun dapat membacanya.
+  r.put("/:groupId/transactions/:transactionId/receipt/items", anggota, params, validate({ body: simpanBarangStrukSchema }), idempoten(async (req, tx) => ({
+    status: 200,
+    body: { data: await layanan.simpanBarang(tx, ctxDari(req), req.valid.params.transactionId, req.body) },
+  })));
+  r.get("/:groupId/transactions/:transactionId/receipt/items", anggota, params, async (req, res) => {
+    kirim(res, await layanan.barang(ctxDari(req), req.valid.params.transactionId));
+  });
 
   return r;
 }

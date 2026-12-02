@@ -38,7 +38,7 @@ async function siapkan({ jam } = {}) {
     pembatas: jam ? buatPembatasStruk({ sekarang: () => jam.t }) : buatPembatasStruk(),
   });
   const server = await mulaiAplikasi((app) => app.use("/api/groups", router));
-  const minta = async (path, { userId, berkas, field = "receipt", json } = {}) => {
+  const minta = async (path, { userId, berkas, field = "receipt", json, metode = "POST" } = {}) => {
     const headers = {};
     if (Number.isInteger(userId)) headers.authorization = "Bearer " + token(userId);
     let body;
@@ -49,7 +49,7 @@ async function siapkan({ jam } = {}) {
       headers["content-type"] = "application/json";
       body = JSON.stringify(json);
     }
-    const res = await fetch(server.url + "/api/groups" + path, { method: "POST", headers, body });
+    const res = await fetch(server.url + "/api/groups" + path, { method: metode, headers, body });
     const teks = await res.text();
     return { res, status: res.status, body: teks === "" ? null : JSON.parse(teks) };
   };
@@ -71,13 +71,14 @@ describe("router struk", async () => {
   it("setiap rute: tanpa token 401; non-anggota, LEFT, REMOVED, grup tak ada 403; id tak sah 400; ACTIVE sukses", async () => {
     const { router, minta } = await mulai();
     const semua = rute(router);
-    assert.equal(semua.length, 2);
+    assert.equal(semua.length, 4);
     for (const r of semua) {
       assert.ok(r.path.includes(":groupId") && r.path.includes(":transactionId"), r.path);
       const nama = r.metode + " " + r.path;
-      const unggah = r.path.endsWith("/receipt");
+      const unggah = r.metode === "POST" && r.path.endsWith("/receipt");
+      const barang = r.metode === "PUT";
       const di = (grup, trx = "5") => r.path.replace(":groupId", grup).replace(":transactionId", trx);
-      const opsi = (userId) => ({ userId, berkas: unggah ? JPEG : undefined });
+      const opsi = (userId) => ({ userId, metode: r.metode, berkas: unggah ? JPEG : undefined, json: barang ? { items: [] } : undefined });
       assert.equal((await minta(di("7"), opsi(undefined))).status, 401, nama + " tanpa token");
       for (const [userId, grup, alasan] of [[4, "7", "bukan anggota"], [2, "7", "LEFT"], [3, "7", "REMOVED"], [1, "99", "grup tak ada"]]) {
         const h = await minta(di(grup), opsi(userId));
@@ -144,5 +145,42 @@ describe("router struk", async () => {
     for (let i = 0; i < 11; i++) assert.equal((await minta("/7/transactions/5/receipt", { userId: 1, berkas: JPEG })).status, 200);
     jam.t += 15 * MENIT + 1;
     assert.equal((await verif(1)).status, 200);
+  });
+
+  it("simpan barang: lewat pembungkus idempotensi, badan diteruskan apa adanya", async () => {
+    const { minta, panggilan, catatan } = await mulai();
+    const isi = { items: [{ name: "Nasi Goreng", qty: 1, subtotal: 25000 }], merchant: "Warung Sedap" };
+    const h = await minta("/7/transactions/5/receipt/items", { userId: 1, metode: "PUT", json: isi });
+    assert.equal(h.status, 200);
+    assert.deepEqual(catatan.at(-1).label, "biasa");
+    assert.deepEqual(panggilan.at(-1).nama, "simpanBarang");
+    assert.deepEqual(panggilan.at(-1).args[2], 5);
+    assert.deepEqual(panggilan.at(-1).args[3], isi);
+  });
+
+  it("simpan barang: validasi nama kosong, jumlah nol, harga pecahan, dan lebih dari 100 baris ditolak 400", async () => {
+    const { minta, panggilan } = await mulai();
+    const url = "/7/transactions/5/receipt/items";
+    const tolak = [
+      { items: [{ name: "  ", qty: 1, subtotal: 1000 }] },
+      { items: [{ name: "X", qty: 0, subtotal: 1000 }] },
+      { items: [{ name: "X", qty: 1, subtotal: 1000.5 }] },
+      { items: [{ name: "X", qty: 1, subtotal: -1 }] },
+      { items: [{ name: "X", qty: 1 }] },
+      { items: Array.from({ length: 101 }, () => ({ name: "X", qty: 1, subtotal: 100 })) },
+      { items: "bukan daftar" },
+      {},
+    ];
+    for (const json of tolak) assert.equal((await minta(url, { userId: 1, metode: "PUT", json })).status, 400, JSON.stringify(json).slice(0, 60));
+    assert.deepEqual(panggilan, []);
+  });
+
+  it("baca barang: tanpa Idempotency-Key dan meneruskan konteks pemanggil", async () => {
+    const { minta, panggilan, catatan } = await mulai();
+    const h = await minta("/7/transactions/5/receipt/items", { userId: 1, metode: "GET" });
+    assert.equal(h.status, 200);
+    assert.deepEqual(catatan, []);
+    assert.deepEqual(panggilan.at(-1).nama, "barang");
+    assert.deepEqual(panggilan.at(-1).args, [CTX, 5]);
   });
 });
