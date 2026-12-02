@@ -1,8 +1,8 @@
 # Panduan integrasi frontend PatunganKu
 
-> **Dokumen ini adalah rancangan, bukan keadaan backend sekarang.** Sebagian endpoint di sini belum dibuat
-> (Socket.IO, chat, dana kelompok, mode ITEMIZED, revisi, pengingat utang). Untuk daftar yang benar-benar
-> sudah bisa dipanggil hari ini, baca `docs/frontend-siap-pakai.md` lebih dulu.
+> **Dokumen ini rancangan lama, bukan keadaan backend sekarang.** Ditulis sebelum backend dibangun dan
+> sebagian isinya tidak lagi sesuai dengan ruang lingkup yang disepakati kelompok. Untuk panduan yang
+> sesuai dengan yang dikerjakan, baca `docs/frontend-siap-pakai.md`.
 
 Peta singkat dari kontrak API untuk pengembang frontend. Bentuk request dan response lengkap ada di docs/api-contract.md. Aturan bisnis, status, dan alasan desain ada di docs/architecture.md. Bila dokumen ini berbeda dari keduanya, keduanya yang benar, dan perbedaan itu dilaporkan sebagai kesalahan dokumen ini.
 

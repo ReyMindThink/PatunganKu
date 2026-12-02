@@ -1,8 +1,8 @@
 # Kontrak API PatunganKu
 
-> **Dokumen ini adalah rancangan, bukan keadaan backend sekarang.** Sebagian endpoint di sini belum dibuat
-> (Socket.IO, chat, dana kelompok, mode ITEMIZED, revisi, pengingat utang). Untuk daftar yang benar-benar
-> sudah bisa dipanggil hari ini, baca `docs/frontend-siap-pakai.md` lebih dulu.
+> **Dokumen ini rancangan lama, bukan keadaan backend sekarang.** Ditulis sebelum backend dibangun dan
+> sebagian isinya tidak lagi sesuai dengan ruang lingkup yang disepakati kelompok. Untuk panduan yang
+> sesuai dengan yang dikerjakan, baca `docs/frontend-siap-pakai.md`.
 
 Dokumen ini adalah sumber kebenaran antarmuka antara backend dan frontend. Setiap perubahan endpoint, bentuk respons, atau event diperbarui di sini lebih dulu. Desain data dan aturan bisnis ada di docs/architecture.md.
 
