@@ -346,7 +346,7 @@ describe("struk di SQL Server", () => {
 
   it("daftar barang: suntingan penalang tersimpan sebagai versi PAYER, bacaan AI tetap utuh, dan selisihnya dilaporkan", async () => {
     const r = await buatRuang(2);
-    const t = await siapUnggah(r, 70000);
+    const { t } = await siapUnggah(r, 70000);
     assert.equal((await verifikasi(r, t.id)).status, 200);
     const url = r.base + "/" + t.id + "/receipt/items";
 
@@ -383,7 +383,7 @@ describe("struk di SQL Server", () => {
 
   it("daftar barang: mengosongkan daftar tidak kembali ke bacaan AI; bukan penalang dan grup lain ditolak", async () => {
     const r = await buatRuang(2);
-    const t = await siapUnggah(r, 70000);
+    const { t } = await siapUnggah(r, 70000);
     assert.equal((await verifikasi(r, t.id)).status, 200);
     const url = r.base + "/" + t.id + "/receipt/items";
 
