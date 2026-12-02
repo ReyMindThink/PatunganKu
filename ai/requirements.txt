@@ -1,0 +1,12 @@
+# Modul pembaca struk (bagian 2 catatan serah terima) ditambah pembungkus HTTP-nya.
+ultralytics
+rapidocr_onnxruntime
+pillow
+numpy
+opencv-python
+# Opsional, untuk foto HEIC dari iPhone.
+pillow-heif
+# Pembungkus HTTP.
+fastapi
+uvicorn
+python-multipart
