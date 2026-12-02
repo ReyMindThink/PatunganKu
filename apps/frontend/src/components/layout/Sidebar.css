@@ -1,0 +1,10 @@
+.desktop-sidebar {
+  position: relative;
+  width: 304px;
+  flex: 0 0 304px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--hairline);
+  background: var(--bg-surface);
+}

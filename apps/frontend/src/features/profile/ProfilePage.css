@@ -1,0 +1,220 @@
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.profile-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-card h1 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.profile-card p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.secondary-btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  cursor: pointer;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.secondary-btn-sm:hover {
+  background: var(--bg-raised);
+}
+
+.profile-content h2 {
+  margin: 24px 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.method-card {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-canvas);
+}
+
+.extra-method {
+  margin-top: 8px;
+}
+
+.method-logo {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  border-radius: 6px;
+  background: var(--brand-blue);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.method-card strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.method-card p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.method-status {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--accent-lime);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.outline-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  margin-top: 12px;
+  cursor: pointer;
+  border: 1px dashed var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.outline-button:hover {
+  background: var(--bg-raised);
+}
+
+.edit-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.edit-profile-form label,
+.method-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.edit-profile-form input,
+.method-form input,
+.method-form select {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font-size: 14px;
+}
+
+.edit-profile-form button {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 12px;
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  background: var(--brand-blue);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.method-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-canvas);
+}
+
+.method-form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.method-form > div button {
+  height: 36px;
+  padding: 0 14px;
+  cursor: pointer;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.method-form > div .solid-action {
+  border: 0;
+  background: var(--brand-blue);
+  color: #ffffff;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px;
+  cursor: pointer;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  text-align: left;
+}
+
+.setting-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.setting-row small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.logout-row {
+  color: var(--negative);
+}
+
+.logout-row:hover {
+  background: var(--negative-bg);
+}

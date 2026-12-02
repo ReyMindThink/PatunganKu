@@ -1,0 +1,60 @@
+.route,
+.desktop-route {
+  min-height: 100dvh;
+  will-change: transform, opacity;
+}
+
+.route-push-up {
+  animation: push-up 280ms var(--ease) both;
+}
+
+.route-push-down {
+  animation: push-down 280ms var(--ease) both;
+}
+
+.route-push-left {
+  animation: push-left 260ms var(--ease) both;
+}
+
+.route-push-right {
+  animation: push-right 260ms var(--ease) both;
+}
+
+@keyframes push-up {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+
+@keyframes push-down {
+  from {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+}
+
+@keyframes push-left {
+  from {
+    transform: translateX(12px);
+    opacity: 0;
+  }
+}
+
+@keyframes push-right {
+  from {
+    transform: translateX(-12px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route,
+  .desktop-route,
+  .add-menu,
+  .primary-button,
+  .round-icon {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

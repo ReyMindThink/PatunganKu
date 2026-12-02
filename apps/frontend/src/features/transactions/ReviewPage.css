@@ -1,0 +1,287 @@
+.review-name {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.review-name input {
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.receipt-table {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-canvas);
+}
+
+.receipt-table > div {
+  display: grid;
+  grid-template-columns: 32px 52px minmax(0, 1fr) 96px;
+  gap: 8px;
+  padding: 4px 0;
+  align-items: center;
+  font-size: 13px;
+}
+
+.receipt-table-head {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.receipt-table-head b {
+  font-weight: 500;
+}
+
+.receipt-table-head b:last-child,
+.receipt-table.editable input:last-child {
+  text-align: right;
+}
+
+.receipt-table.editable input {
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font-size: 13px;
+}
+
+.receipt-delete-item {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  padding: 0;
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--negative);
+}
+
+.receipt-delete-item:hover {
+  background: var(--negative-bg);
+}
+
+.add-item-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 36px;
+  margin: 8px 0 4px;
+  cursor: pointer;
+  border: 1px dashed var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.add-item-button:hover {
+  background: var(--bg-raised);
+}
+
+.receipt-table .table-total {
+  grid-template-columns: 1fr auto;
+  padding-top: 4px;
+  font-size: 14px;
+}
+
+.receipt-table .table-total b {
+  font-weight: 500;
+}
+
+.receipt-table .table-total strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.split-editor {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.split-editor-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.split-editor-heading > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.split-editor-heading strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.split-editor-heading span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.split-mode {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  flex-shrink: 0;
+}
+
+.split-mode button {
+  height: 30px;
+  padding: 0 10px;
+  cursor: pointer;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.split-mode button.active {
+  background: var(--brand-blue);
+  color: #ffffff;
+}
+
+.split-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #eaf6cf;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.custom-splits {
+  margin-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.custom-splits > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.custom-splits > div.is-excluded {
+  opacity: 0.45;
+}
+
+.custom-splits label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.custom-splits label input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand-blue);
+}
+
+.split-amount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.split-amount input {
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: right;
+}
+
+.split-validation {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.split-validation small {
+  grid-column: 1 / -1;
+  font-size: 12px;
+}
+
+.split-validation.is-valid {
+  background: var(--positive-bg);
+  color: var(--positive);
+}
+
+.split-validation.is-error {
+  background: var(--negative-bg);
+  color: var(--negative);
+}
+
+.approval-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 16px 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #fef6cc;
+  color: #5c4b00;
+  font-size: 12px;
+}
+
+.approval-note strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 420px) {
+  .split-editor-heading {
+    flex-direction: column;
+  }
+
+  .custom-splits > div {
+    grid-template-columns: minmax(0, 1fr) 120px;
+  }
+}

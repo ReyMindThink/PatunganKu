@@ -1,0 +1,193 @@
+/*
+ * Auth screens (Start / Register / Login).
+ * Everything is anchored to the bottom of the screen: the text + form stay put and the
+ * receipt hangs above them, so it is clipped at the top when the form needs more room.
+ */
+.auth {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: max(146px, calc(112px + env(safe-area-inset-bottom)));
+  overflow: hidden;
+  background-color: var(--brand-blue);
+  background-image: url("/assets/auth/background-rings.svg");
+  background-repeat: no-repeat;
+  background-position: center center;
+  color: #ffffff;
+}
+
+.auth button:focus-visible,
+.auth input:focus-visible {
+  outline: 2px solid var(--brand-yellow);
+  outline-offset: 2px;
+}
+
+.auth__receipt {
+  flex: 1;
+  min-height: 120px;
+  margin-bottom: 11.5px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.auth__content {
+  position: relative;
+  width: min(293px, calc(100% - 48px));
+  margin: 0 auto;
+}
+
+/* Hero text */
+.auth__hero p,
+.auth__hero h1 {
+  margin: 0;
+}
+
+.auth__eyebrow {
+  color: var(--brand-yellow);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+}
+
+.auth__hero h1 {
+  margin-top: 5px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 34px;
+}
+
+.auth__hero .auth__description {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Start: primary button + login link */
+.auth__actions {
+  margin-top: 12.7px;
+}
+
+.auth__form {
+  margin-top: 12px;
+}
+
+/* Start ends with a link, which the design sits lower than the Register/Login button. */
+.auth--start .auth__content {
+  margin-bottom: -16px;
+}
+
+.auth__actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth__button {
+  width: 100%;
+  height: 31px;
+  cursor: pointer;
+  border: 1px solid #000000;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #000000;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+}
+
+.auth__button:hover:not(:disabled) {
+  background: var(--brand-yellow);
+}
+
+.auth__button:active {
+  transform: scale(0.98);
+}
+
+.auth__button--lg {
+  height: 35px;
+}
+
+.auth__link {
+  align-self: center;
+  margin-top: 9.4px;
+  padding: 0;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 16px;
+  text-decoration: underline;
+}
+
+.auth__link:hover {
+  color: var(--brand-yellow);
+}
+
+/* Register / Login form */
+.auth__form {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 1.3px;
+}
+
+.auth-field__label {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.auth-field__box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 31px;
+  padding: 0 12px;
+  border: 1px solid #000000;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.auth-field__box img {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.auth-field__box input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #000000;
+  font-size: 12px;
+}
+
+.auth-field__box input::placeholder {
+  color: #757575;
+}
+
+.auth__form .auth__button {
+  margin-top: 2.6px;
+}
+
+/* "Kembali" sits in the empty space below the form so it does not shift the layout. */
+.auth__link--back {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-top: 12px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}

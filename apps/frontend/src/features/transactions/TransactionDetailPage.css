@@ -1,0 +1,343 @@
+.transaction-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+}
+
+.transaction-title h1 {
+  margin: 8px 0 4px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.transaction-title p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.transaction-title > strong {
+  padding-top: 28px;
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.detail-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--accent-lime);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.edit-transaction-button,
+.complaint-open-button {
+  min-height: 40px;
+  padding: 8px 12px;
+  cursor: pointer;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.edit-transaction-button {
+  margin-bottom: 12px;
+}
+
+.edit-transaction-button:hover,
+.complaint-open-button:hover {
+  background: var(--bg-raised);
+}
+
+.edit-transaction-note {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.receipt-preview {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 8px;
+  cursor: pointer;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-canvas);
+  text-align: left;
+  transition: border-color 150ms var(--ease);
+}
+
+.receipt-preview:hover {
+  border-color: var(--brand-blue);
+}
+
+.receipt-preview img {
+  width: 80px;
+  height: 96px;
+  border-radius: 6px;
+  object-fit: cover;
+  object-position: center 65%;
+}
+
+.receipt-preview span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.receipt-preview strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.receipt-preview small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.detail-block {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.detail-block h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.detail-block > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+}
+
+.detail-block small {
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.transaction-edit-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.transaction-edit-form > label,
+.complaint-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.transaction-edit-form input,
+.complaint-form textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.transaction-edit-section {
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-canvas);
+}
+
+.transaction-edit-section h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.transaction-item-edit-head,
+.transaction-item-edit-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 110px;
+  gap: 8px;
+  align-items: center;
+}
+
+.transaction-item-edit-head {
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.transaction-item-edit-row + .transaction-item-edit-row,
+.transaction-split-edit-row + .transaction-split-edit-row {
+  margin-top: 8px;
+}
+
+.transaction-item-edit-row input {
+  height: 38px;
+  font-size: 12px;
+}
+
+.transaction-edit-validation {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.transaction-edit-validation.is-valid {
+  background: var(--positive-bg);
+  color: var(--positive);
+}
+
+.transaction-edit-validation.is-error {
+  background: var(--negative-bg);
+  color: var(--negative);
+}
+
+.transaction-split-edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.transaction-edit-actions,
+.complaint-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.transaction-edit-actions button,
+.complaint-actions button {
+  flex: 1;
+  min-height: 42px;
+  cursor: pointer;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.complaint-entry {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.complaint-entry h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.complaint-entry p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.complaint-form {
+  display: grid;
+  gap: 6px;
+}
+
+.complaint-form textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.complaint-form > small {
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-align: right;
+}
+
+.complaint-actions {
+  margin-top: 4px;
+}
+
+.complaint-success {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--positive-bg);
+  color: var(--positive);
+  font-size: 13px;
+}
+
+.detail-pay-button {
+  margin-top: 16px;
+}
+
+.photo-lightbox {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  cursor: zoom-out;
+  border: 0;
+  background: rgba(23, 21, 18, 0.9);
+  color: #ffffff;
+}
+
+.photo-lightbox img {
+  max-width: min(92vw, 520px);
+  max-height: 80dvh;
+  border-radius: 12px;
+  object-fit: contain;
+}
+
+.photo-lightbox span {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+@media (max-width: 420px) {
+  .transaction-item-edit-head,
+  .transaction-item-edit-row {
+    grid-template-columns: 52px minmax(0, 1fr) 86px;
+    gap: 6px;
+  }
+
+  .transaction-split-edit-row {
+    grid-template-columns: minmax(0, 1fr) 112px;
+    gap: 8px;
+  }
+}

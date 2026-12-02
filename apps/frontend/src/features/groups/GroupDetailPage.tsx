@@ -1,0 +1,757 @@
+import { useEffect, useRef, useState } from "react";
+import Avatar, { groupTone } from "@/components/ui/Avatar";
+import Icon from "@/components/ui/Icon";
+import { Page, PageHeader } from "@/components/layout";
+import { currentUser, paymentRecipients } from "@/data/mockData";
+import type {
+  Group,
+  GroupTab,
+  PaymentSubmission,
+  PushDirection,
+  ReceiptSubmission,
+  Route,
+  Transaction,
+  TransactionComplaint,
+} from "@/types";
+import formatRupiah from "@/utils/formatCurrency";
+import { roleLabels } from "@/utils/labels";
+import "./GroupDetailPage.css";
+
+type TaskFilter = "all" | "approval" | "complaint" | "payment";
+
+export default function GroupDetail({
+  group,
+  tab,
+  setTab,
+  navigate,
+  onOpenTransaction,
+  onRename,
+  onUpdateMemberRole,
+  onResolveTask,
+  receiptSubmissions,
+  onResolveReceiptTask,
+  paymentSubmissions,
+  onResolvePaymentTask,
+  transactions,
+  complaints,
+  onResolveComplaintTask,
+}: {
+  group: Group;
+  tab: GroupTab;
+  setTab: (tab: GroupTab) => void;
+  navigate: (route: Route, direction: PushDirection) => void;
+  onOpenTransaction: (transaction: Transaction) => void;
+  onRename: (name: string) => void;
+  onUpdateMemberRole: (memberId: string, role: "ADMIN" | "MEMBER") => void;
+  onResolveTask: () => void;
+  receiptSubmissions: ReceiptSubmission[];
+  onResolveReceiptTask: (id: number, status: "approved" | "rejected") => void;
+  paymentSubmissions: PaymentSubmission[];
+  onResolvePaymentTask: (id: number, status: "confirmed" | "rejected") => void;
+  transactions: Transaction[];
+  complaints: TransactionComplaint[];
+  onResolveComplaintTask: (id: number, status: "accepted" | "rejected") => void;
+}) {
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
+  const currentDate = new Date();
+  const currentMonth = currentDate.getMonth();
+  const currentYear = currentDate.getFullYear();
+  const monthStart = Math.min(group.createdMonth, currentMonth);
+  const months = monthNames.slice(monthStart, currentMonth + 1);
+  const canManage = group.role === "OWNER" || group.role === "ADMIN";
+  const displayUserName =
+    group.memberList.find((member) => member.id === currentUser.id)?.name ?? currentUser.name;
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [draftName, setDraftName] = useState(group.name);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [pendingTasks, setPendingTasks] = useState(group.pendingTasks);
+  const [activeMonth, setActiveMonth] = useState(monthNames[currentMonth]);
+  const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
+  const [openReceiptSubmissionId, setOpenReceiptSubmissionId] = useState<number | null>(
+    receiptSubmissions[0]?.id ?? null,
+  );
+  const [openComplaintId, setOpenComplaintId] = useState<number | null>(null);
+  const [openPaymentSubmissionId, setOpenPaymentSubmissionId] = useState<number | null>(null);
+  const [isApprovalOpen, setIsApprovalOpen] = useState(false);
+  const [approvalResolved, setApprovalResolved] = useState(false);
+  const [taskPhoto, setTaskPhoto] = useState<{ src: string; alt: string } | null>(null);
+  const monthTabsRef = useRef<HTMLDivElement>(null);
+
+  const visibleTransactions = transactions.filter((transaction) => transaction.month === activeMonth);
+  const pendingReceiptSubmissions = receiptSubmissions.filter(
+    (receipt) => receipt.groupId === group.id && receipt.status === "pending",
+  );
+  const pendingComplaints = complaints.filter(
+    (complaint) => complaint.groupId === group.id && complaint.status === "pending",
+  );
+  const pendingPaymentSubmissions = paymentSubmissions.filter(
+    (payment) => payment.groupId === group.id && payment.status === "pending",
+  );
+  const otherPendingTasks = Math.max(
+    0,
+    pendingTasks -
+      pendingReceiptSubmissions.length -
+      pendingComplaints.length -
+      pendingPaymentSubmissions.length,
+  );
+  const showReceiptSubmissionTask =
+    canManage &&
+    pendingReceiptSubmissions.length > 0 &&
+    (taskFilter === "all" || taskFilter === "approval");
+  const showComplaintTasks =
+    canManage &&
+    pendingComplaints.length > 0 &&
+    (taskFilter === "all" || taskFilter === "complaint");
+  const showApprovalTask =
+    canManage &&
+    !approvalResolved &&
+    otherPendingTasks > 0 &&
+    (taskFilter === "all" || taskFilter === "approval");
+  const showPaymentTasks =
+    pendingPaymentSubmissions.length > 0 &&
+    (taskFilter === "all" || taskFilter === "payment");
+  const hasVisibleTasks =
+    showReceiptSubmissionTask ||
+    showComplaintTasks ||
+    showApprovalTask ||
+    showPaymentTasks;
+  const taskFilters: { id: TaskFilter; label: string }[] = canManage
+    ? [
+        { id: "all", label: "Semua" },
+        { id: "approval", label: "Persetujuan tagihan" },
+        { id: "complaint", label: "Komplain" },
+        { id: "payment", label: "Pelunasan masuk" },
+      ]
+    : [
+        { id: "all", label: "Semua" },
+        { id: "payment", label: "Pelunasan masuk" },
+      ];
+
+  useEffect(() => {
+    setDraftName(group.name);
+    setPendingTasks(group.pendingTasks);
+    const tabs = monthTabsRef.current;
+    if (tabs) tabs.scrollLeft = tabs.scrollWidth;
+  }, [group.id, group.name, group.pendingTasks, group.createdMonth, currentMonth]);
+
+  useEffect(() => {
+    setTaskFilter("all");
+  }, [group.id]);
+
+  useEffect(() => {
+    setActiveMonth(months[months.length - 1] ?? monthNames[currentMonth]);
+  }, [group.id, group.createdMonth, currentMonth]);
+
+  useEffect(() => {
+    if (!taskPhoto) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTaskPhoto(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [taskPhoto]);
+
+  return (
+    <Page>
+      <PageHeader
+        title={group.name}
+        subtitle={`${group.memberList.length} anggota · ${roleLabels[group.role]}`}
+        backLabel="Kembali ke linimasa"
+        onBack={() => navigate("history", "right")}
+      />
+
+      <div className="detail-scroll">
+        <div className="detail-container">
+          <section className="group-identity">
+            <Avatar size="lg" tone={groupTone(group.id)}>
+              {group.name.slice(0, 1)}
+            </Avatar>
+            <div className="editable-group-name">
+              {isRenaming ? (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    onRename(draftName.trim() || group.name);
+                    setIsRenaming(false);
+                  }}
+                >
+                  <input
+                    value={draftName}
+                    maxLength={100}
+                    onChange={(event) => setDraftName(event.target.value)}
+                    autoFocus
+                  />
+                  <button type="submit">Simpan</button>
+                </form>
+              ) : (
+                <>
+                  <h1>{group.name}</h1>
+                  {group.role === "OWNER" && (
+                    <button
+                      className="edit-name-button"
+                      onClick={() => setIsRenaming(true)}
+                      aria-label="Edit nama grup"
+                    >
+                      <Icon name="pencil" size={14} />
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+            <button
+              className="code-chip"
+              onClick={() => {
+                navigator.clipboard?.writeText("783243");
+                setCopiedCode(true);
+              }}
+            >
+              <Icon name={copiedCode ? "check" : "copy"} size={14} />
+              <span className="amount-mono">783243</span>
+              <small>{copiedCode ? "Tersalin" : "Salin kode"}</small>
+            </button>
+          </section>
+
+          <section className="balance-cards" aria-label="Ringkasan saldo anggota">
+            <article>
+              <span>{displayUserName}</span>
+              <strong className="amount-mono negative">{formatRupiah(-100000)}</strong>
+            </article>
+            <article>
+              <span>Bintang Khalifa</span>
+              <strong className="amount-mono positive">{formatRupiah(100000)}</strong>
+            </article>
+            <article>
+              <span>Rasyid Rayhan</span>
+              <strong className="amount-mono">{formatRupiah(0)}</strong>
+            </article>
+          </section>
+
+          <nav className="detail-tabs">
+            <button className={tab === "anggota" ? "active" : ""} onClick={() => setTab("anggota")}>
+              Anggota
+            </button>
+            <button className={tab === "transaksi" ? "active" : ""} onClick={() => setTab("transaksi")}>
+              Transaksi
+            </button>
+            <button className={tab === "saldo" ? "active" : ""} onClick={() => setTab("saldo")}>
+              Saldo
+            </button>
+            <button className={tab === "tugas" ? "active" : ""} onClick={() => setTab("tugas")}>
+              Tugas {pendingTasks > 0 && <b>{pendingTasks}</b>}
+            </button>
+          </nav>
+
+          {tab === "anggota" && (
+            <section className="member-list-panel">
+              <div className="member-list-heading">
+                <h2>Anggota grup</h2>
+                <small>{group.memberList.length} anggota</small>
+              </div>
+              <div className="member-list">
+                {group.memberList.map((member, index) => (
+                  <div className="member-list-row" key={member.id}>
+                    <Avatar size="sm" tone={groupTone(group.id + index)}>
+                      {member.code}
+                    </Avatar>
+                    <span className="member-list-info">
+                      <strong>{member.name}</strong>
+                    </span>
+                    {group.role === "OWNER" && member.role !== "OWNER" && (
+                      <button
+                        className="member-role-action"
+                        type="button"
+                        onClick={() =>
+                          onUpdateMemberRole(
+                            member.id,
+                            member.role === "ADMIN" ? "MEMBER" : "ADMIN",
+                          )
+                        }
+                      >
+                        {member.role === "ADMIN" ? "Cabut admin" : "Jadikan admin"}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {tab === "transaksi" && (
+            <section className="history-section">
+              <div className="section-title">
+                <div>
+                  <span>Histori transaksi</span>
+                  <small>{activeMonth} {currentYear}</small>
+                </div>
+                <button className="inline-action-btn" onClick={() => navigate("upload", "left")}>
+                  <Icon name="plus" size={14} />
+                  <span>Catat pengeluaran</span>
+                </button>
+              </div>
+              <div className="month-tabs" ref={monthTabsRef}>
+                {months.map((month) => (
+                  <button
+                    className={month === activeMonth ? "active" : ""}
+                    onClick={() => setActiveMonth(month)}
+                    key={month}
+                  >
+                    {month}
+                  </button>
+                ))}
+              </div>
+              <div className="transaction-list">
+                {visibleTransactions.map((transaction) => (
+                  <button
+                    className="transaction-row"
+                    key={transaction.id}
+                    onClick={() => onOpenTransaction(transaction)}
+                  >
+                    <span>
+                      <strong>{transaction.name}</strong>
+                      <small>{transaction.detail}</small>
+                    </span>
+                    <span className="transaction-meta">
+                      <strong className="amount-mono">
+                        Rp{transaction.amount.toLocaleString("id-ID")}
+                      </strong>
+                      <small>{transaction.status}</small>
+                    </span>
+                  </button>
+                ))}
+                {visibleTransactions.length === 0 && (
+                  <div className="month-empty">
+                    <strong>Belum ada transaksi</strong>
+                    <span>Tidak ada transaksi pada bulan {activeMonth}</span>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {tab === "saldo" && (
+            <section className="content-panel">
+              <h2>Saldo dengan anggota</h2>
+              {paymentRecipients.map((person) => (
+                <details className="account-detail" key={person.id}>
+                  <summary className="balance-person">
+                    <Avatar size="sm">{person.initials}</Avatar>
+                    <span>
+                      <strong>{person.name}</strong>
+                      <small>
+                        {person.provider} · {person.type}
+                      </small>
+                    </span>
+                    <b className="amount-mono negative">
+                      Utang Rp{person.debt.toLocaleString("id-ID")}
+                    </b>
+                  </summary>
+                  <div className="account-detail-body">
+                    <span>Atas nama</span>
+                    <strong>{person.name}</strong>
+                    <span>{person.type === "Bank" ? "Nomor rekening" : "Nomor HP e-wallet"}</span>
+                    <strong className="amount-mono">{person.account}</strong>
+                    {person.phone && (
+                      <>
+                        <span>Nomor HP</span>
+                        <strong className="amount-mono">{person.phone}</strong>
+                      </>
+                    )}
+                    <button onClick={() => navigate("payment", "left")}>
+                      Lunasi ke {person.name.split(" ")[0]}
+                    </button>
+                  </div>
+                </details>
+              ))}
+            </section>
+          )}
+
+          {tab === "tugas" && (
+            <section className="content-panel">
+              <h2>Perlu tindakan</h2>
+              <nav className="task-filters" aria-label="Filter tugas">
+                {taskFilters.map((filter) => (
+                  <button
+                    className={taskFilter === filter.id ? "active" : ""}
+                    type="button"
+                    aria-pressed={taskFilter === filter.id}
+                    onClick={() => setTaskFilter(filter.id)}
+                    key={filter.id}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </nav>
+              {!hasVisibleTasks && (
+                <div className="empty-state">
+                  <strong>
+                    {pendingTasks === 0 ? "Semua tugas selesai" : "Tidak ada tugas pada filter ini"}
+                  </strong>
+                  <p>
+                    {pendingTasks === 0
+                      ? "Tidak ada tagihan atau pelunasan yang menunggu persetujuan"
+                      : "Pilih kategori lain untuk melihat tugas yang tersedia"}
+                  </p>
+                </div>
+              )}
+              {showReceiptSubmissionTask &&
+                pendingReceiptSubmissions.map((receipt) => {
+                  const isOpen = openReceiptSubmissionId === receipt.id;
+                  const isForEveryone =
+                    receipt.memberNames.length === group.memberList.length &&
+                    group.memberList.every((member) => receipt.memberNames.includes(member.name));
+                  const recipients = isForEveryone
+                    ? "Semua anggota"
+                    : receipt.memberNames.join(", ") || "Anggota terpilih";
+                  return (
+                    <article
+                      className={`task-card approval-task ${isOpen ? "is-open" : ""}`}
+                      key={receipt.id}
+                    >
+                      <button
+                        className="task-summary"
+                        onClick={() =>
+                          setOpenReceiptSubmissionId((current) =>
+                            current === receipt.id ? null : receipt.id,
+                          )
+                        }
+                      >
+                        <span>
+                          <span className="status-pill">Persetujuan tagihan baru</span>
+                          <strong>
+                            {receipt.name} · Rp{receipt.amount.toLocaleString("id-ID")}
+                          </strong>
+                          <small>Diajukan {receipt.submittedBy}</small>
+                        </span>
+                        <span className="task-toggle">
+                          <Icon name={isOpen ? "minus" : "plus"} size={16} />
+                        </span>
+                      </button>
+                      {isOpen && (
+                        <div className="task-review">
+                          <button
+                            type="button"
+                            className="task-image-button"
+                            aria-label={`Buka foto struk ${receipt.name}`}
+                            onClick={() =>
+                              setTaskPhoto({
+                                src: receipt.imageUrl ?? "/assets/images/receipt-photo.png",
+                                alt: `Foto struk ${receipt.name}`,
+                              })
+                            }
+                          >
+                            <img
+                              src={receipt.imageUrl ?? "/assets/images/receipt-photo.png"}
+                              alt={`Foto struk ${receipt.name}`}
+                            />
+                          </button>
+                          <dl>
+                            <div>
+                              <dt>Nama transaksi</dt>
+                              <dd>{receipt.name}</dd>
+                            </div>
+                            <div>
+                              <dt>Total struk</dt>
+                              <dd className="amount-mono">
+                                Rp{receipt.amount.toLocaleString("id-ID")}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Ditagihkan kepada</dt>
+                              <dd>{recipients}</dd>
+                            </div>
+                            <div>
+                              <dt>Verifikasi AI</dt>
+                              <dd>
+                                {receipt.verificationFailed ? "Belum berhasil" : "Berhasil"}
+                              </dd>
+                            </div>
+                          </dl>
+                          <section className="receipt-split-details">
+                            <h3>Detail pembagian tagihan</h3>
+                            <ul>
+                              {receipt.splits.map((split) => (
+                                <li key={split.memberName}>
+                                  <span>{split.memberName}</span>
+                                  <strong className="amount-mono">
+                                    Rp{split.amount.toLocaleString("id-ID")}
+                                  </strong>
+                                </li>
+                              ))}
+                            </ul>
+                          </section>
+                          {receipt.verificationFailed && (
+                            <div className="receipt-ai-review" role="status">
+                              <strong>Perlu pemeriksaan manual</strong>
+                              <span>
+                                AI belum dapat memastikan bahwa foto ini merupakan struk yang
+                                terbaca. Periksa foto dan rincian sebelum menyetujui.
+                              </span>
+                            </div>
+                          )}
+                          <div className="task-actions">
+                            <button
+                              className="secondary-action"
+                              onClick={() => {
+                                onResolveReceiptTask(receipt.id, "rejected");
+                                setPendingTasks((value) => Math.max(0, value - 1));
+                              }}
+                            >
+                              Tolak
+                            </button>
+                            <button
+                              className="solid-action"
+                              onClick={() => {
+                                onResolveReceiptTask(receipt.id, "approved");
+                                setPendingTasks((value) => Math.max(0, value - 1));
+                              }}
+                            >
+                              Setujui
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              {showComplaintTasks &&
+                pendingComplaints.map((complaint) => {
+                  const linkedTransaction = transactions.find(
+                    (transaction) => transaction.id === complaint.transactionId,
+                  );
+                  const isOpen = openComplaintId === complaint.id;
+                  return (
+                    <article
+                      className={`task-card approval-task ${isOpen ? "is-open" : ""}`}
+                      key={complaint.id}
+                    >
+                      <button
+                        className="task-summary"
+                        onClick={() =>
+                          setOpenComplaintId((current) =>
+                            current === complaint.id ? null : complaint.id,
+                          )
+                        }
+                      >
+                        <span>
+                          <span className="status-pill">Komplain transaksi</span>
+                          <strong>{linkedTransaction?.name ?? "Transaksi tidak ditemukan"}</strong>
+                          <small>Diajukan {complaint.submittedBy}</small>
+                        </span>
+                        <span className="task-toggle">
+                          <Icon name={isOpen ? "minus" : "plus"} size={16} />
+                        </span>
+                      </button>
+                      {isOpen && (
+                        <div className="task-review">
+                          <strong>Detail komplain</strong>
+                          <p className="complaint-description">{complaint.description}</p>
+                          {linkedTransaction && (
+                            <button
+                              className="complaint-link-button"
+                              onClick={() => onOpenTransaction(linkedTransaction)}
+                            >
+                              Lihat transaksi dan struk
+                            </button>
+                          )}
+                          <div className="task-actions">
+                            <button
+                              className="secondary-action"
+                              onClick={() => {
+                                onResolveComplaintTask(complaint.id, "rejected");
+                                setPendingTasks((value) => Math.max(0, value - 1));
+                              }}
+                            >
+                              Tolak komplain
+                            </button>
+                            <button
+                              className="solid-action"
+                              onClick={() => {
+                                onResolveComplaintTask(complaint.id, "accepted");
+                                setPendingTasks((value) => Math.max(0, value - 1));
+                              }}
+                            >
+                              Terima komplain
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              {showApprovalTask && (
+                <article className={`task-card approval-task ${isApprovalOpen ? "is-open" : ""}`}>
+                  <button className="task-summary" onClick={() => setIsApprovalOpen((open) => !open)}>
+                    <span>
+                      <span className="status-pill">Persetujuan tagihan</span>
+                      <strong>Sewa Motor · Rp240.000</strong>
+                      <small>Diajukan Bintang Khalifa</small>
+                    </span>
+                    <span className="task-toggle">
+                      <Icon name={isApprovalOpen ? "minus" : "plus"} size={16} />
+                    </span>
+                  </button>
+                  {isApprovalOpen && (
+                    <div className="task-review">
+                      <button
+                        type="button"
+                        className="task-image-button"
+                        aria-label="Buka foto struk Sewa Motor"
+                        onClick={() =>
+                          setTaskPhoto({
+                            src: "/assets/images/receipt-photo.png",
+                            alt: "Foto struk Sewa Motor",
+                          })
+                        }
+                      >
+                        <img src="/assets/images/receipt-photo.png" alt="Foto struk Sewa Motor" />
+                      </button>
+                      <dl>
+                        <div>
+                          <dt>Penalang</dt>
+                          <dd>Bintang Khalifa</dd>
+                        </div>
+                        <div>
+                          <dt>Tanggal</dt>
+                          <dd>10 Des 2026</dd>
+                        </div>
+                        <div>
+                          <dt>Tagihan per anggota</dt>
+                          <dd className="amount-mono">Rp80.000</dd>
+                        </div>
+                      </dl>
+                      <div className="task-actions">
+                        <button
+                          className="secondary-action"
+                          onClick={() => {
+                            setApprovalResolved(true);
+                            setPendingTasks((value) => Math.max(0, value - 1));
+                            onResolveTask();
+                          }}
+                        >
+                          Tolak
+                        </button>
+                        <button
+                          className="solid-action"
+                          onClick={() => {
+                            setApprovalResolved(true);
+                            setPendingTasks((value) => Math.max(0, value - 1));
+                            onResolveTask();
+                          }}
+                        >
+                          Setujui
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              )}
+              {showPaymentTasks &&
+                pendingPaymentSubmissions.map((payment) => {
+                  const isOpen = openPaymentSubmissionId === payment.id;
+                  return (
+                    <article
+                      className={`task-card approval-task ${isOpen ? "is-open" : ""}`}
+                      key={payment.id}
+                    >
+                      <button
+                        className="task-summary"
+                        onClick={() =>
+                          setOpenPaymentSubmissionId((current) =>
+                            current === payment.id ? null : payment.id,
+                          )
+                        }
+                      >
+                        <span>
+                          <span className="status-pill">Pelunasan masuk</span>
+                          <strong>
+                            {payment.submittedBy} mengirim Rp
+                            {payment.amount.toLocaleString("id-ID")}
+                          </strong>
+                          <small>Menunggu konfirmasi</small>
+                        </span>
+                        <span className="task-toggle">
+                          <Icon name={isOpen ? "minus" : "plus"} size={16} />
+                        </span>
+                      </button>
+                      {isOpen && (
+                        <div className="task-review">
+                          <button
+                            type="button"
+                            className="task-image-button"
+                            aria-label={`Buka bukti pelunasan dari ${payment.submittedBy}`}
+                            onClick={() =>
+                              setTaskPhoto({
+                                src: payment.imageUrl,
+                                alt: `Bukti pelunasan dari ${payment.submittedBy}`,
+                              })
+                            }
+                          >
+                            <img
+                              className="payment-proof-full"
+                              src={payment.imageUrl}
+                              alt={`Bukti pelunasan dari ${payment.submittedBy}`}
+                            />
+                          </button>
+                          <dl>
+                            <div>
+                              <dt>Pengirim</dt>
+                              <dd>{payment.submittedBy}</dd>
+                            </div>
+                            <div>
+                              <dt>Penerima</dt>
+                              <dd>{payment.recipientName}</dd>
+                            </div>
+                            <div>
+                              <dt>Nominal</dt>
+                              <dd className="amount-mono">
+                                Rp{payment.amount.toLocaleString("id-ID")}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Metode</dt>
+                              <dd>{payment.method}</dd>
+                            </div>
+                          </dl>
+                          <div className="task-actions">
+                            <button
+                              className="secondary-action"
+                              onClick={() => {
+                                setPendingTasks((value) => Math.max(0, value - 1));
+                                onResolvePaymentTask(payment.id, "rejected");
+                              }}
+                            >
+                              Tolak
+                            </button>
+                            <button
+                              className="solid-action"
+                              onClick={() => {
+                                setPendingTasks((value) => Math.max(0, value - 1));
+                                onResolvePaymentTask(payment.id, "confirmed");
+                              }}
+                            >
+                              Konfirmasi
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+            </section>
+          )}
+        </div>
+      </div>
+      {taskPhoto && (
+        <button
+          type="button"
+          className="task-photo-lightbox"
+          aria-label="Tutup foto"
+          onClick={() => setTaskPhoto(null)}
+        >
+          <img src={taskPhoto.src} alt={taskPhoto.alt} />
+          <span>Ketuk di mana saja untuk menutup</span>
+        </button>
+      )}
+    </Page>
+  );
+}
