@@ -1,0 +1,18 @@
+# Foto uji dan hasil dapat memuat data pribadi: jangan masuk repo
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.tif
+*.tiff
+*.webp
+hasil*.json
+*.csv
+
+# Rahasia dan sisa kerja
+.env
+*.key
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
