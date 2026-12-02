@@ -98,7 +98,7 @@ jobs:
           node-version: 24.x
 
       - name: Pasang pnpm
-        run: npm install -g pnpm@10.34.9
+        run: npm install -g pnpm@12.18.0
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
