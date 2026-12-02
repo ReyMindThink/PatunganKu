@@ -41,6 +41,14 @@ export function buatMetode(userId, data = {}) {
   return prisma.paymentMethod.create({ data: { userId, kind: "CASH", ...data } });
 }
 
+// Metode penerima transfer (K56): wajib dimiliki sebelum bergabung ke grup. Nomor rekening di
+// sini hanya teks biasa; tes yang membacanya lewat API memakai layanan metode, bukan pabrik ini.
+export function buatMetodeTransfer(userId, data = {}) {
+  return prisma.paymentMethod.create({
+    data: { userId, kind: "BANK", provider: "BCA", accountNo: "teks-sandi-uji", accountName: "Pengguna Tes", ...data },
+  });
+}
+
 // Satu grup dengan pemilik dan satu anggota, plus satu transaksi ACTIVE.
 export async function buatSkenario() {
   const pemilik = await buatUser();

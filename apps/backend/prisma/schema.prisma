@@ -38,6 +38,8 @@ model User {
   notifications      Notification[]
   paymentMethods     PaymentMethod[]
   idempotencyKeys    IdempotencyKey[]
+  complaintsFiled    Complaint[]           @relation("ComplaintAuthor")
+  complaintsDecided  Complaint[]           @relation("ComplaintDecider")
   refreshTokens      RefreshToken[]
   accountTokens      AccountToken[]
   emailOutbox        EmailOutbox[]
@@ -60,6 +62,7 @@ model Group {
   auditLogs     AuditLog[]
   approvals     Approval[]
   notifications Notification[]
+  complaints    Complaint[]
 }
 
 model GroupMember {
@@ -101,6 +104,7 @@ model Transaction {
   ledgerEntries LedgerEntry[]
   extractions   ReceiptExtraction[]
   auditLogs     AuditLog[]
+  complaints    Complaint[]
 
   @@index([groupId, createdAt])
   @@index([groupId, imageSha256])
@@ -295,6 +299,30 @@ model Notification {
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
+}
+
+// Komplain anggota atas transaksi yang sudah dikonfirmasi admin (K57). status dijaga CHECK di
+// migration mentah, begitu juga kelengkapan keputusan (decidedBy dan decidedAt).
+model Complaint {
+  id            Int       @id @default(autoincrement())
+  groupId       Int
+  transactionId Int
+  userId        Int
+  message       String    @db.NVarChar(500)
+  status        String    @default("OPEN") @db.NVarChar(10)
+  decidedBy     Int?
+  decidedAt     DateTime?
+  decisionNote  String?   @db.NVarChar(500)
+  createdAt     DateTime  @default(now())
+
+  group       Group       @relation(fields: [groupId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user        User        @relation("ComplaintAuthor", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  decider     User?       @relation("ComplaintDecider", fields: [decidedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([groupId, status])
+  @@index([transactionId])
+  @@index([userId])
 }
 
 model PaymentMethod {

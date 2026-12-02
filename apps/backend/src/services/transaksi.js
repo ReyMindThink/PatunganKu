@@ -8,6 +8,7 @@ import { rentangBulanWib } from "../utils/bulanWib.js";
 import { HttpError } from "../utils/httpError.js";
 import { muatTransaksi } from "../utils/muatTransaksi.js";
 import { objekApproval } from "../utils/objekApproval.js";
+import { objekEkstraksiStruk } from "../utils/objekEkstraksi.js";
 import { objekTransaksi } from "../utils/objekTransaksi.js";
 import { pilihAturan } from "../utils/aturanPersetujuan.js";
 import { bagiMerata } from "../utils/pembagian.js";
@@ -21,17 +22,28 @@ const PILIH = {
   receiptUrl: true, receiptStatus: true, version: true, expiresAt: true, createdAt: true,
   payer: { select: { id: true, name: true } },
 };
+const PILIH_EKSTRAKSI = {
+  version: true, source: true, merchant: true, purchasedAt: true, total: true,
+  confidence: true, rawJson: true, aiModel: true, promptVersion: true, createdAt: true,
+};
 const konflik = (pesan) => new HttpError(409, "invalid-state", pesan);
 
 export function buatLayananTransaksi({ db, ledger, notifikasi = tanpaNotifikasi, persetujuanSemua = TRANSAKSI.PERSETUJUAN_SEMUA, sekarang = Date.now }) {
   const muat = (klien, ctx, transactionId, opsi) => muatTransaksi(klien, ctx, transactionId, { ...opsi, pilih: PILIH });
 
+  // Detail membawa ringkasan verifikasi struk terakhir supaya admin yang mengonfirmasi tahu
+  // alasan kegagalan AI dan selisih nominal, tanpa panggilan kedua.
   async function bacaDetail(klien, ctx, transactionId) {
     const t = await klien.transaction.findFirst({
       where: { id: transactionId, groupId: ctx.groupId },
-      select: { ...PILIH, shares: { select: { userId: true, amount: true, consent: true, user: { select: { id: true, name: true } } }, orderBy: { userId: "asc" } } },
+      select: {
+        ...PILIH,
+        shares: { select: { userId: true, amount: true, consent: true, user: { select: { id: true, name: true } } }, orderBy: { userId: "asc" } },
+        extractions: { select: PILIH_EKSTRAKSI, orderBy: { version: "desc" }, take: 1 },
+      },
     });
-    return objekTransaksi(t, ctx, { rinci: true });
+    const terakhir = (t.extractions ?? [])[0] ?? null;
+    return { ...objekTransaksi(t, ctx, { rinci: true }), receipt: objekEkstraksiStruk(terakhir, t.amount) };
   }
 
   const tidakValid = (field, pesan) => new HttpError(400, "validation-failed", "Data yang dikirim tidak valid.", [{ field, message: pesan }]);

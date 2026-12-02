@@ -46,6 +46,9 @@ export const APPROVAL = {
 };
 export const METODE_BAYAR = {
   KIND: ["BANK", "EWALLET", "CASH"],
+  // Jenis yang bisa menerima transfer. Anggota grup wajib punya minimal satu yang aktif (K56):
+  // tunai tidak cukup karena pelunasan antaranggota umumnya dilakukan lewat transfer.
+  KIND_TRANSFER: ["BANK", "EWALLET"],
   AKTIF_MAKS: 10,
   PROVIDER_MAKS: 50,
   NAMA_MAKS: 100,
@@ -72,7 +75,15 @@ export const NOTIFIKASI = {
   TIPE: [
     "APPROVAL_REQUEST", "APPROVAL_DECIDED", "TRANSACTION_ACTIVE", "PAYMENT_REQUEST", "PAYMENT_DECIDED",
     "MEMBER_JOINED", "MEMBER_LEFT", "MEMBERSHIP_CHANGED", "GROUP_UPDATED",
+    "COMPLAINT_FILED", "COMPLAINT_DECIDED", "TRANSACTION_TAKEN_DOWN",
   ],
+};
+// Komplain atas transaksi yang sudah aktif (K57).
+export const KOMPLAIN = {
+  STATUS: ["OPEN", "ACCEPTED", "REJECTED"],
+  KEPUTUSAN: ["ACCEPTED", "REJECTED"],
+  PESAN_MAKS: 500,
+  ALASAN_MAKS: 500,
 };
 export const FOTO_GRUP = { UKURAN_MAKS: 2 * 1024 * 1024 };
 export const STRUK_ITEM = { MAKS_BARIS: 100, NAMA_MAKS: 200, QTY_MAKS: 9999 };

@@ -4,7 +4,7 @@ import { buatLayananGrup } from "../../src/services/grup.js";
 
 // tx/db palsu di memori yang mencatat urutan panggilan. BUKAN bukti SQL Server.
 function buatTx(awal = {}) {
-  const s = { kodeTerpakai: [], grup: {}, anggota: {}, jumlahAktif: 0, ...awal };
+  const s = { kodeTerpakai: [], grup: {}, anggota: {}, jumlahAktif: 0, metodeTransfer: 1, ...awal };
   const log = [];
   const catat = (nama, arg) => log.push({ nama, arg });
   const tx = {
@@ -45,6 +45,12 @@ function buatTx(awal = {}) {
       findMany: async (arg) => {
         catat("groupMember.findMany", arg);
         return s.findMany ? s.findMany(arg) : [];
+      },
+    },
+    paymentMethod: {
+      count: async (arg) => {
+        catat("paymentMethod.count", arg);
+        return s.metodeTransfer;
       },
     },
     auditLog: {
@@ -101,6 +107,14 @@ describe("layanan grup: buat dan gabung", () => {
     await assert.rejects(() => layanan.gabung(tx, 2, { code: "ZZZZZZ" }), galat(404, "not-found"));
     assert.deepEqual(tulis(tx), []);
     assert.equal(ambil(tx, "auditLog.create").length, 0);
+  });
+
+  it("K56: gabung ditolak bila belum ada metode penerima transfer aktif, sebelum baris Group dikunci", async () => {
+    const tx = buatTx({ grup: { ABC234: { id: 7, name: "Kos" } }, metodeTransfer: 0 });
+    const layanan = buatLayananGrup({ db: tx });
+    await assert.rejects(() => layanan.gabung(tx, 2, { code: "ABC234" }), galat(409, "transfer-method-required"));
+    assert.deepEqual(tulis(tx), []);
+    assert.deepEqual(ambil(tx, "paymentMethod.count")[0].arg.where, { userId: 2, isActive: true, kind: { in: ["BANK", "EWALLET"] } });
   });
 
   it("gabung: urutan baca grup, kunci baris Group, baca keanggotaan, hitung ACTIVE, lalu sisipkan", async () => {

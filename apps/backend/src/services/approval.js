@@ -198,5 +198,15 @@ export function buatLayananApproval({ db, ledger, notifikasi = tanpaNotifikasi, 
     return terbuka.filter((a) => bolehMemilih({ rule: a.rule, role: peran.get(a.groupId) })).length;
   }
 
-  return { daftar, detail, beriSuara, jumlahPerluSuara, kedaluwarsakanGrup };
+  // Varian satu grup, dipakai rangkuman tugas di detail grup. Peran diambil dari konteks pemanggil
+  // supaya tidak ada pembacaan keanggotaan kedua.
+  async function jumlahPerluSuaraGrup(userId, groupId, role) {
+    const terbuka = await db.approval.findMany({
+      where: { groupId, status: "OPEN", expiresAt: { gt: new Date(sekarang()) }, requestedBy: { not: userId }, votes: { none: { userId } } },
+      select: { rule: true },
+    });
+    return terbuka.filter((a) => bolehMemilih({ rule: a.rule, role })).length;
+  }
+
+  return { daftar, detail, beriSuara, jumlahPerluSuara, jumlahPerluSuaraGrup, kedaluwarsakanGrup };
 }

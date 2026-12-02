@@ -8,4 +8,5 @@ import { layananNotifikasi } from "./notifikasi.routes.js";
 import { buatRouterApproval } from "./approval.router.js";
 
 const ledger = buatLayananLedger({ db: prisma });
-export default buatRouterApproval({ layanan: buatLayananApproval({ db: prisma, ledger, notifikasi: layananNotifikasi }), requireAuth, requireActiveMember, idempoten });
+export const layananApproval = buatLayananApproval({ db: prisma, ledger, notifikasi: layananNotifikasi });
+export default buatRouterApproval({ layanan: layananApproval, requireAuth, requireActiveMember, idempoten });

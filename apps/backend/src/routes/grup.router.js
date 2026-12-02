@@ -21,7 +21,7 @@ export function buatPembatasGrup({ sekarang = Date.now } = {}) {
   };
 }
 
-export function buatRouterGrup({ layanan, requireAuth, requireActiveMember, idempoten, pembatas = buatPembatasGrup() }) {
+export function buatRouterGrup({ layanan, layananTugas = null, requireAuth, requireActiveMember, idempoten, pembatas = buatPembatasGrup() }) {
   const r = Router();
   r.use(requireAuth);
 
@@ -43,6 +43,12 @@ export function buatRouterGrup({ layanan, requireAuth, requireActiveMember, idem
   r.get("/:groupId/members", requireActiveMember("groupId"), async (req, res) => {
     kirim(res, await layanan.anggota(req.membership.groupId));
   });
+  // Rangkuman tugas untuk layar detail grup (K58). Dipasang hanya bila layanannya disuntik.
+  if (layananTugas !== null) {
+    r.get("/:groupId/tasks", requireActiveMember("groupId"), async (req, res) => {
+      kirim(res, await layananTugas.tugas({ userId: req.user.id, groupId: req.membership.groupId, role: req.membership.role }));
+    });
+  }
 
   return r;
 }
