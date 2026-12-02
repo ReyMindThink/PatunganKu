@@ -12,6 +12,8 @@ import { buatFamilyId, buatTokenMentah, hashToken, samarkanEmail } from "../util
 const tidakValid = () => new HttpError(401, "invalid-refresh-token", "Sesi tidak valid. Silakan masuk kembali.");
 const tokenAkunTidakValid = () => new HttpError(400, "invalid-account-token", "Tautan tidak valid, sudah kedaluwarsa, atau sudah dipakai.");
 const emailTerpakai = () => new HttpError(409, "email-taken", "Email sudah terdaftar.");
+const tidakLogin = () => new HttpError(401, "unauthorized", "Sesi tidak valid. Silakan masuk kembali.");
+const terhapus = (u) => u.deletedAt !== null && u.deletedAt !== undefined;
 const salahPassword = (field, pesan) => new HttpError(400, "validation-failed", "Data yang dikirim tidak valid.", [{ field, message: pesan }]);
 
 export function buatLayananSesi({
@@ -46,7 +48,7 @@ export function buatLayananSesi({
 
   const keluaran = (userId, refreshToken) => ({ ...tokenAkses(userId), refreshToken, refreshMode: "BODY" });
 
-  // Sesi baru (login, daftar, ganti password): keluarga baru, masa berlaku absolut 30 hari.
+  // Keluarga token baru dengan masa berlaku absolut 30 hari.
   async function mulai(klien, userId) {
     const mentah = token();
     await klien.refreshToken.create({
@@ -62,14 +64,14 @@ export function buatLayananSesi({
 
   async function userAktif(klien, userId) {
     const u = await klien.user.findUnique({ where: { id: userId }, select: { id: true, email: true, deletedAt: true } });
-    return u === null || (u.deletedAt ?? null) !== null ? null : u;
+    return u === null || terhapus(u) ? null : u;
   }
 
   // Keputusan atas token yang sudah usedAt (K49): dalam 10 detik dan penggantinya belum dipakai
   // adalah 409 refresh-conflict tanpa efek; selain itu pemakaian ulang sejati, keluarga dicabut.
   async function putuskanTerpakai(baris) {
     const dekat = sekarang() - baris.usedAt.getTime() <= SESI.REFRESH_TOLERANSI_MS;
-    if (dekat && baris.replacedByTokenId !== null && baris.replacedByTokenId !== undefined) {
+    if (dekat && baris.replacedByTokenId != null) {
       const pengganti = await db.refreshToken.findUnique({ where: { id: baris.replacedByTokenId }, select: { usedAt: true, revokedAt: true } });
       if (pengganti !== null && pengganti.usedAt === null && pengganti.revokedAt === null) {
         throw new HttpError(409, "refresh-conflict", "Refresh bersamaan terdeteksi. Baca ulang token tersimpan lalu ulangi sekali.");
@@ -100,7 +102,7 @@ export function buatLayananSesi({
         select: { id: true },
       });
       await tx.refreshToken.updateMany({ where: { id: baris.id }, data: { replacedByTokenId: baru.id } });
-      await catatAudit(tx, { groupId: null, actorId: baris.userId, entity: "User", entityId: baris.userId, action: "TOKEN_REFRESH", newValue: { ip: ip ?? null } });
+      await catatAkun(tx, baris.userId, "TOKEN_REFRESH", ip);
       return { mentah };
     });
     if (hasil.tidakValid === true) throw tidakValid();
@@ -113,15 +115,18 @@ export function buatLayananSesi({
     return keluaran(baris.userId, hasil.mentah);
   }
 
-  // 204 selalu, termasuk untuk token yang tidak dikenal. Mencabut seluruh keluarga token itu.
+  // Selalu 204, juga untuk token yang tidak dikenal.
   async function logout({ refreshToken }, { ip } = {}) {
     const baris = await db.refreshToken.findUnique({ where: { tokenHash: hashToken(refreshToken) } });
     if (baris === null) return;
     await db.$transaction(async (tx) => {
       await cabutKeluarga(tx, baris.familyId);
-      await catatAudit(tx, { groupId: null, actorId: baris.userId, entity: "User", entityId: baris.userId, action: "LOGOUT", newValue: { ip: ip ?? null } });
+      await catatAkun(tx, baris.userId, "LOGOUT", ip);
     });
   }
+
+  const catatAkun = (tx, userId, action, ip) =>
+    catatAudit(tx, { groupId: null, actorId: userId, entity: "User", entityId: userId, action, newValue: { ip: ip ?? null } });
 
   const masukkanEmail = (tx, { toUserId = null, toEmail, template, payload = {} }) =>
     tx.emailOutbox.create({ data: { toUserId, toEmail, template, payload: JSON.stringify(payload) }, select: { id: true } });
@@ -130,7 +135,7 @@ export function buatLayananSesi({
   async function lupaPassword({ email }, { ip } = {}) {
     pastikanTautan();
     const user = await db.user.findUnique({ where: { email }, select: { id: true, email: true, deletedAt: true } });
-    if (user === null || (user.deletedAt ?? null) !== null) return { accepted: true };
+    if (user === null || terhapus(user)) return { accepted: true };
     const sejam = new Date(sekarang() - 60 * 60 * 1000);
     const terbaru = await db.accountToken.count({ where: { userId: user.id, purpose: "PASSWORD_RESET", createdAt: { gte: sejam } } });
     if (terbaru >= SESI.RESET_EMAIL_MAKS_PER_JAM) return { accepted: true };
@@ -140,7 +145,7 @@ export function buatLayananSesi({
       await tx.accountToken.updateMany({ where: { userId: user.id, purpose: "PASSWORD_RESET", usedAt: null, revokedAt: null }, data: { revokedAt: waktu() } });
       await tx.accountToken.create({ data: { userId: user.id, purpose: "PASSWORD_RESET", tokenHash: hashToken(mentah), expiresAt: new Date(sekarang() + SESI.RESET_TTL_MS) } });
       await masukkanEmail(tx, { toUserId: user.id, toEmail: user.email, template: "PASSWORD_RESET", payload: { link } });
-      await catatAudit(tx, { groupId: null, actorId: user.id, entity: "User", entityId: user.id, action: "PASSWORD_RESET_REQUEST", newValue: { ip: ip ?? null } });
+      await catatAkun(tx, user.id, "PASSWORD_RESET_REQUEST", ip);
     });
     return { accepted: true };
   }
@@ -167,14 +172,14 @@ export function buatLayananSesi({
       await tx.accountToken.updateMany({ where: { userId: t.userId, usedAt: null, revokedAt: null }, data: { revokedAt: waktu() } });
       await cabutSemua(tx, t.userId);
       await masukkanEmail(tx, { toUserId: t.userId, toEmail: user.email, template: "PASSWORD_CHANGED" });
-      await catatAudit(tx, { groupId: null, actorId: t.userId, entity: "User", entityId: t.userId, action: "PASSWORD_RESET", newValue: { ip: ip ?? null } });
+      await catatAkun(tx, t.userId, "PASSWORD_RESET", ip);
     });
   }
 
   async function mintaGantiEmail(userId, { newEmail, password }, { ip } = {}) {
     pastikanTautan();
     const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, passwordHash: true, deletedAt: true } });
-    if (user === null || (user.deletedAt ?? null) !== null) throw new HttpError(401, "unauthorized", "Sesi tidak valid. Silakan masuk kembali.");
+    if (user === null || terhapus(user)) throw tidakLogin();
     if ((await bandingkan(password, user.passwordHash)) === false) throw salahPassword("password", "Password salah");
     if (newEmail === user.email) throw salahPassword("newEmail", "Email baru sama dengan email sekarang");
     if (await db.user.findUnique({ where: { email: newEmail }, select: { id: true } })) throw emailTerpakai();
@@ -185,7 +190,7 @@ export function buatLayananSesi({
       await tx.accountToken.create({ data: { userId, purpose: "EMAIL_CHANGE", tokenHash: hashToken(mentah), newEmail, expiresAt: new Date(sekarang() + SESI.EMAIL_TTL_MS) } });
       await masukkanEmail(tx, { toUserId: null, toEmail: newEmail, template: "EMAIL_CHANGE_CONFIRM", payload: { link } });
       await masukkanEmail(tx, { toUserId: userId, toEmail: user.email, template: "EMAIL_CHANGE_NOTICE", payload: { newEmailMasked: samarkanEmail(newEmail) } });
-      await catatAudit(tx, { groupId: null, actorId: userId, entity: "User", entityId: userId, action: "EMAIL_CHANGE_REQUEST", newValue: { ip: ip ?? null } });
+      await catatAkun(tx, userId, "EMAIL_CHANGE_REQUEST", ip);
     });
     return { accepted: true };
   }
@@ -210,7 +215,7 @@ export function buatLayananSesi({
         await tx.user.update({ where: { id: t.userId }, data: { email: t.newEmail } });
         await cabutSemua(tx, t.userId);
         await masukkanEmail(tx, { toUserId: t.userId, toEmail: user.email, template: "EMAIL_CHANGED", payload: { newEmailMasked: samarkanEmail(t.newEmail) } });
-        await catatAudit(tx, { groupId: null, actorId: t.userId, entity: "User", entityId: t.userId, action: "EMAIL_CHANGE", newValue: { ip: ip ?? null } });
+        await catatAkun(tx, t.userId, "EMAIL_CHANGE", ip);
       });
     } catch (galat) {
       if (galat instanceof HttpError) throw galat;
@@ -250,7 +255,7 @@ export function buatLayananSesi({
 
   async function hapusAkun(userId, { password, confirm }, { ip } = {}) {
     const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, passwordHash: true, deletedAt: true } });
-    if (user === null || (user.deletedAt ?? null) !== null) throw new HttpError(401, "unauthorized", "Sesi tidak valid. Silakan masuk kembali.");
+    if (user === null || terhapus(user)) throw tidakLogin();
     if (confirm !== SESI.HAPUS_KONFIRMASI) throw salahPassword("confirm", "Ketik " + SESI.HAPUS_KONFIRMASI + " untuk mengonfirmasi");
     if ((await bandingkan(password, user.passwordHash)) === false) throw salahPassword("password", "Password salah");
     const sandiBuang = await hash(token(), biayaBcrypt);
@@ -271,7 +276,7 @@ export function buatLayananSesi({
       await tx.emailOutbox.deleteMany({ where: { toUserId: userId, status: "PENDING" } });
       await tx.refreshToken.deleteMany({ where: { userId } });
       await tx.accountToken.deleteMany({ where: { userId } });
-      await catatAudit(tx, { groupId: null, actorId: userId, entity: "User", entityId: userId, action: "ACCOUNT_DELETE", newValue: { ip: ip ?? null } });
+      await catatAkun(tx, userId, "ACCOUNT_DELETE", ip);
     });
   }
 

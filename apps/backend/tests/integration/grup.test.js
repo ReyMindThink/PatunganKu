@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { prisma } from "../helpers/db.js";
-import { buatUser, buatAnggota } from "../helpers/factories.js";
+import { buatUser, buatAnggota, buatMetodeTransfer } from "../helpers/factories.js";
 import { mulaiAplikasi } from "../helpers/http.js";
 import { buatAkses } from "../../src/middlewares/access.js";
 import { buatRequireAuth } from "../../src/middlewares/requireAuth.js";
@@ -43,9 +43,35 @@ describe("grup di SQL Server", () => {
     return { res, status: res.status, teks, body: teks === "" ? null : JSON.parse(teks) };
   }
   const buatGrupApi = (user, name = "Grup Integrasi") => kirim("", { metode: "POST", user, kunci: randomUUID(), body: { name } });
-  const gabungApi = (user, code, kunci = randomUUID()) => kirim("/join", { metode: "POST", user, kunci, body: { code } });
+  // K56: bergabung mensyaratkan metode penerima transfer, jadi pembantu ini menyiapkannya dulu.
+  const gabungApi = async (user, code, kunci = randomUUID()) => {
+    const punya = await prisma.paymentMethod.count({ where: { userId: user.id, isActive: true, kind: { in: ["BANK", "EWALLET"] } } });
+    if (punya === 0) await buatMetodeTransfer(user.id);
+    return kirim("/join", { metode: "POST", user, kunci, body: { code } });
+  };
   const audit = (actorId, action) => prisma.auditLog.findMany({ where: { actorId, action }, orderBy: { id: "asc" } });
   const baris = (groupId, userId) => prisma.groupMember.findUnique({ where: { groupId_userId: { groupId, userId } } });
+
+  it("K56: gabung ditolak 409 bila belum ada metode penerima transfer; tunai saja tidak cukup", async () => {
+    const a = await buatUser();
+    const b = await buatUser();
+    const g = (await buatGrupApi(a)).body.data;
+
+    const tanpa = await kirim("/join", { metode: "POST", user: b, kunci: randomUUID(), body: { code: g.code } });
+    assert.equal(tanpa.status, 409);
+    assert.equal(tanpa.body.code, "transfer-method-required");
+    assert.equal(await baris(g.id, b.id), null);
+
+    await prisma.paymentMethod.create({ data: { userId: b.id, kind: "CASH" } });
+    const tunai = await kirim("/join", { metode: "POST", user: b, kunci: randomUUID(), body: { code: g.code } });
+    assert.equal(tunai.status, 409);
+    assert.equal(tunai.body.code, "transfer-method-required");
+
+    await buatMetodeTransfer(b.id);
+    const boleh = await kirim("/join", { metode: "POST", user: b, kunci: randomUUID(), body: { code: g.code } });
+    assert.equal(boleh.status, 200);
+    assert.equal((await baris(g.id, b.id)).status, "ACTIVE");
+  });
 
   it("buat grup: 201 tanpa email, kode sah, Group, OWNER, dan audit tersimpan; replay Idempotency-Key tidak membuat grup kedua", async () => {
     const a = await buatUser();

@@ -71,9 +71,10 @@ describe("saldo di SQL Server", () => {
 
     const ringkas = await ambil(r.base, c);
     assert.equal(ringkas.status, 200);
+    // K55: Citra hanya melihat akumulasi anggota lain; owes dan owed miliknya sendiri tetap tampil.
     assert.deepEqual(ringkas.body.data.members, [
-      { party: pihak(a, "Aqi"), owes: 0, owed: 30000, balance: 30000 },
-      { party: pihak(b, "Bintang"), owes: 30000, owed: 0, balance: -30000 },
+      { party: pihak(a, "Aqi"), owes: null, owed: null, balance: 30000 },
+      { party: pihak(b, "Bintang"), owes: null, owed: null, balance: -30000 },
       { party: pihak(c, "Citra"), owes: 0, owed: 0, balance: 0 },
     ]);
     assert.equal(ringkas.body.data.members.reduce((t, m) => t + m.balance, 0), 0);
@@ -83,6 +84,7 @@ describe("saldo di SQL Server", () => {
       party: pihak(b, "Bintang"),
       owes: 30000,
       owed: 0,
+      balance: -30000,
       counterparties: [{ party: pihak(a, "Aqi"), amount: 30000, direction: "X_OWES", breakdown: { group: 30000, individual: 0, settled: 0 }, pendingPayments: 0, payable: 30000 }],
     });
 
@@ -97,7 +99,7 @@ describe("saldo di SQL Server", () => {
     assert.deepEqual((await ambil(r.base, a)).body.data.members.map((m) => m.balance), [0, 0, 0]);
   });
 
-  it("pelunasan PENDING mengurangi payable hanya bagi pemanggil sendiri; REJECTED dan CANCELLED tidak dihitung; pemanggil lain melihat null", async () => {
+  it("pelunasan PENDING mengurangi payable hanya bagi pemanggil sendiri; REJECTED dan CANCELLED tidak dihitung; pemanggil lain tidak melihat pihak lawan (K55)", async () => {
     const r = await buatRuang([{ nama: "Aqi" }, { nama: "Bintang" }]);
     const [a, b] = r.user;
     await charge(r, b, a, 30000);
@@ -109,8 +111,9 @@ describe("saldo di SQL Server", () => {
 
     const milikB = (await ambil(r.base + "/" + b.id, b)).body.data.counterparties[0];
     assert.deepEqual([milikB.amount, milikB.pendingPayments, milikB.payable], [30000, 10000, 20000]);
-    const dilihatA = (await ambil(r.base + "/" + b.id, a)).body.data.counterparties[0];
-    assert.deepEqual([dilihatA.amount, dilihatA.pendingPayments, dilihatA.payable], [30000, null, null]);
+    // K55: A tidak lagi melihat kepada siapa B berutang, hanya akumulasinya.
+    const dilihatA = (await ambil(r.base + "/" + b.id, a)).body.data;
+    assert.deepEqual([dilihatA.owes, dilihatA.owed, dilihatA.balance, dilihatA.counterparties], [null, null, -30000, null]);
     const sudutA = (await ambil(r.base + "/" + a.id, a)).body.data.counterparties[0];
     assert.deepEqual([sudutA.direction, sudutA.pendingPayments, sudutA.payable], ["X_IS_OWED", 0, 0]);
   });
@@ -123,8 +126,8 @@ describe("saldo di SQL Server", () => {
     const dilihatA = (await ambil(r.base, a)).body.data.members;
     assert.deepEqual(dilihatA, [
       { party: pihak(a, "Aqi"), owes: 0, owed: 10000, balance: 10000 },
-      { party: pihak(b, "Bintang"), owes: 0, owed: 0, balance: 0 },
-      { party: pihak(d, "Dewi", "LEFT"), owes: 10000, owed: 0, balance: -10000 },
+      { party: pihak(b, "Bintang"), owes: null, owed: null, balance: 0 },
+      { party: pihak(d, "Dewi", "LEFT"), owes: null, owed: null, balance: -10000 },
     ]);
 
     const milikD = await ambil(r.base, d);

@@ -15,7 +15,15 @@ function buatDb(awal = []) {
   let audit = [];
   const log = [];
   let nomor = 100;
-  const cocok = (m, where) => Object.entries(where).every(([k, v]) => m[k] === v);
+  // Mendukung nilai langsung, { in: [...] }, dan { not: x } seperti yang dipakai layanan.
+  const nilaiCocok = (punya, syarat) => {
+    if (syarat !== null && typeof syarat === "object" && Array.isArray(syarat) === false) {
+      if (Array.isArray(syarat.in)) return syarat.in.includes(punya);
+      if (Object.hasOwn(syarat, "not")) return punya !== syarat.not;
+    }
+    return punya === syarat;
+  };
+  const cocok = (m, where) => Object.entries(where).every(([k, v]) => nilaiCocok(m[k], v));
   const pm = {
     updateMany: async ({ where, data }) => {
       log.push(["updateMany", where, data]);
@@ -43,8 +51,22 @@ function buatDb(awal = []) {
       baris.push(m);
       return { ...m };
     },
+    count: async ({ where }) => {
+      log.push(["count", where]);
+      return baris.filter((m) => cocok(m, where)).length;
+    },
   };
+  let grupAktif = 0;
   const db = {
+    aturGrupAktif: (n) => {
+      grupAktif = n;
+    },
+    groupMember: {
+      count: async ({ where }) => {
+        log.push(["groupMember.count", where]);
+        return grupAktif;
+      },
+    },
     paymentMethod: pm,
     auditLog: {
       create: async ({ data }) => {
@@ -262,9 +284,9 @@ describe("metodeBayar.nonaktifkan", () => {
     const { layanan, baris, audit, log } = buat([bank(1, 7, "111111"), tunai(2, 7)]);
     assert.equal(await layanan.nonaktifkan(7, 1), undefined);
     assert.deepEqual(baris().map((m) => m.isActive), [false, true]);
-    assert.deepEqual(log.map((l) => l[0]), ["findFirst", "updateMany", "updateMany", "audit"]);
+    assert.deepEqual(log.map((l) => l[0]), ["findFirst", "updateMany", "count", "groupMember.count", "updateMany", "audit"]);
     assert.deepEqual(log[1], ["updateMany", { userId: 7, isActive: true }, { isActive: true }]);
-    assert.deepEqual(log[2], ["updateMany", { id: 1, userId: 7, isActive: true }, { isActive: false }]);
+    assert.deepEqual(log[4], ["updateMany", { id: 1, userId: 7, isActive: true }, { isActive: false }]);
     assert.equal(audit().length, 1);
     assert.equal(audit()[0].action, "PAYMENT_METHOD_DEACTIVATE");
     assert.equal(audit()[0].entityId, 1);
@@ -272,6 +294,28 @@ describe("metodeBayar.nonaktifkan", () => {
     assert.equal(audit()[0].actorId, 7);
     assert.equal(audit()[0].newValue, null);
     assert.equal(audit()[0].oldValue, null);
+  });
+
+  it("K56: anggota grup aktif tidak boleh menyisakan nol metode penerima transfer", async () => {
+    const d = buat([bank(1, 7, "111111"), tunai(2, 7)]);
+    d.db.aturGrupAktif(1);
+    await galat(d.layanan.nonaktifkan(7, 1), 409, "transfer-method-required");
+    assert.deepEqual(d.baris().map((m) => m.isActive), [true, true]);
+    assert.equal(d.audit().length, 0);
+  });
+
+  it("K56: masih ada metode transfer lain, jadi anggota grup tetap boleh menonaktifkan", async () => {
+    const d = buat([bank(1, 7, "111111"), bank(2, 7, "222222")]);
+    d.db.aturGrupAktif(2);
+    assert.equal(await d.layanan.nonaktifkan(7, 1), undefined);
+    assert.deepEqual(d.baris().map((m) => m.isActive), [false, true]);
+  });
+
+  it("K56: menonaktifkan tunai tidak memicu pemeriksaan keanggotaan", async () => {
+    const d = buat([bank(1, 7, "111111"), tunai(2, 7)]);
+    d.db.aturGrupAktif(1);
+    assert.equal(await d.layanan.nonaktifkan(7, 2), undefined);
+    assert.equal(d.log.some((l) => l[0] === "groupMember.count"), false);
   });
 
   it("metode aktif terakhir ditolak 409 last-payment-method; nonaktif lain tidak dihitung", async () => {

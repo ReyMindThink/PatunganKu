@@ -13,7 +13,7 @@ const TABEL = [
   "User", "Group", "GroupMember", "Transaction", "TransactionShare",
   "PaymentConfirmation", "LedgerEntry", "AuditLog", "ReceiptExtraction", "ReceiptItem",
   "Approval", "ApprovalVote", "Notification", "PaymentMethod", "IdempotencyKey",
-  "RefreshToken", "AccountToken", "EmailOutbox",
+  "RefreshToken", "AccountToken", "EmailOutbox", "Complaint",
 ];
 
 const CHECK = [
@@ -30,6 +30,7 @@ const CHECK = [
   "CK_AuditLog_newValue", "CK_PaymentMethod_kind", "CK_PaymentMethod_details",
   "CK_IdempotencyKey_state", "CK_IdempotencyKey_completed",
   "CK_AccountToken_purpose", "CK_AccountToken_newEmail", "CK_EmailOutbox_status", "CK_EmailOutbox_payload",
+  "CK_Complaint_status", "CK_Complaint_decided",
 ];
 
 const TRIGGER = [
@@ -64,6 +65,16 @@ describe("skema v2 di SQL Server", () => {
     const m = baris.find((b) => b.nama === "20261202000000_sesi_akun_notifikasi_foto");
     assert.ok(m, "migration sesi akun tidak tercatat");
     assert.ok(m.selesai, "migration sesi akun belum selesai");
+    assert.equal(m.batal, null);
+  });
+
+  it("mencatat migration komplain struk sebagai selesai", async () => {
+    const baris = await prisma.$queryRaw`
+      SELECT migration_name AS nama, finished_at AS selesai, rolled_back_at AS batal
+      FROM _prisma_migrations`;
+    const m = baris.find((b) => b.nama === "20261202190000_komplain_struk");
+    assert.ok(m, "migration komplain tidak tercatat");
+    assert.ok(m.selesai, "migration komplain belum selesai");
     assert.equal(m.batal, null);
   });
 

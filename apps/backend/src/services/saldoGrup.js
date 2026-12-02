@@ -1,12 +1,19 @@
 // Layanan membaca saldo (api-contract 10.2). Pabrik murni: db dan ledger disuntik. Saldo
 // selalu dihitung dari entri ledger (K25) dan tidak disimpan. Pihak Dana Kelompok (kind FUND)
 // belum ada sampai Tahap 3, jadi party.kind selalu USER.
+//
+// Privasi utang (K55): rincian "berutang kepada siapa" hanya ditampilkan kepada orang yang
+// bersangkutan. Anggota lain hanya melihat akumulasi balance: positif berarti akan menerima
+// sejumlah itu, negatif berarti harus mengeluarkan sejumlah itu. owes dan owed juga disamarkan
+// karena nilai kotornya membocorkan lebih banyak daripada selisihnya.
 import { HttpError } from "../utils/httpError.js";
 
 const PILIH_ANGGOTA = { userId: true, status: true, user: { select: { name: true } } };
 const NOL = { owes: 0, owed: 0, balance: 0 };
 const pihak = (m) => ({ kind: "USER", id: m.userId, name: m.user.name, membership: m.status });
 const adaSaldo = (s) => (s.owes === 0 && s.owed === 0) === false;
+// milikSendiri false menyisakan balance saja (K55).
+const angkaSaldo = (s, milikSendiri) => (milikSendiri ? { owes: s.owes, owed: s.owed, balance: s.balance } : { owes: null, owed: null, balance: s.balance });
 
 export function buatLayananSaldo({ db, ledger }) {
   async function anggotaGrup(groupId) {
@@ -19,10 +26,7 @@ export function buatLayananSaldo({ db, ledger }) {
   async function ringkasanGrup(ctx) {
     const anggota = await anggotaGrup(ctx.groupId);
     const saldo = new Map((await ledger.ringkasan(ctx.groupId)).map((r) => [r.userId, r]));
-    const baris = (m) => {
-      const s = saldo.get(m.userId) ?? NOL;
-      return { party: pihak(m), owes: s.owes, owed: s.owed, balance: s.balance };
-    };
+    const baris = (m) => ({ party: pihak(m), ...angkaSaldo(saldo.get(m.userId) ?? NOL, m.userId === ctx.userId) });
     if (ctx.status === "ACTIVE") {
       const tampil = [...anggota.values()].filter((m) => m.status === "ACTIVE" || adaSaldo(saldo.get(m.userId) ?? NOL));
       return { members: tampil.map(baris) };
@@ -42,6 +46,7 @@ export function buatLayananSaldo({ db, ledger }) {
     const target = anggota.get(targetId);
     if (target === undefined) throw new HttpError(404, "not-found", "Anggota tidak ditemukan.");
     const r = await ledger.rincian(ctx.groupId, targetId);
+    const sal = { owes: r.owes, owed: r.owed, balance: r.owed - r.owes };
 
     // Pelunasan PENDING hanya relevan bagi pemanggil sendiri (kontrak 10.2).
     const milikSendiri = targetId === ctx.userId;
@@ -50,6 +55,8 @@ export function buatLayananSaldo({ db, ledger }) {
       const baris = await db.paymentConfirmation.findMany({ where: { groupId: ctx.groupId, senderId: ctx.userId, status: "PENDING" }, select: { receiverId: true, amount: true } });
       for (const b of baris) tertunda.set(b.receiverId, (tertunda.get(b.receiverId) ?? 0) + b.amount);
     }
+    // Pihak lawan hanya untuk diri sendiri (K55): dari sinilah pengguna tahu harus membayar ke siapa.
+    if (milikSendiri === false) return { party: pihak(target), ...angkaSaldo(sal, false), counterparties: null };
     const counterparties = r.counterparties.map((c) => {
       const lawan = anggota.get(c.userId);
       if (lawan === undefined) throw new Error("saldo: pihak lawan bukan anggota grup");
@@ -59,14 +66,15 @@ export function buatLayananSaldo({ db, ledger }) {
         amount: c.amount,
         direction: c.direction,
         breakdown: c.breakdown,
-        pendingPayments: milikSendiri ? pending : null,
-        payable: milikSendiri ? (c.direction === "X_OWES" ? Math.max(0, c.amount - pending) : 0) : null,
+        pendingPayments: pending,
+        payable: c.direction === "X_OWES" ? Math.max(0, c.amount - pending) : 0,
       };
     });
-    return { party: pihak(target), owes: r.owes, owed: r.owed, counterparties };
+    return { party: pihak(target), ...angkaSaldo(sal, true), counterparties };
   }
 
-  // Siapa berutang kepada siapa di grup (semua anggota aktif boleh melihat, transparansi sesama anggota).
+  // Utang milik pemanggil sendiri ditambah akumulasi tiap anggota (K55). Dipakai layar detail grup
+  // (daftar anggota dengan nilai +/-) dan layar bayar (pilihan hanya yang masih berutang).
   // Mantan anggota yang masih bersaldo ikut tampil agar utangnya tidak hilang dari pandangan.
   async function utangGrup(ctx) {
     if (ctx.status !== "ACTIVE") throw new HttpError(403, "forbidden", "Hanya anggota aktif yang dapat melihat utang grup.");
@@ -76,18 +84,16 @@ export function buatLayananSaldo({ db, ledger }) {
       if (m === undefined) throw new Error("saldo: pihak utang bukan anggota grup");
       return pihak(m);
     };
+    const saldo = new Map((await ledger.ringkasan(ctx.groupId)).map((r) => [r.userId, r]));
+    const tampil = [...anggota.values()].filter((m) => m.status === "ACTIVE" || adaSaldo(saldo.get(m.userId) ?? NOL));
+    const members = tampil.map((m) => ({ party: pihak(m), ...angkaSaldo(saldo.get(m.userId) ?? NOL, m.userId === ctx.userId) }));
+
     const daftar = await ledger.utang(ctx.groupId);
-    const debts = daftar.map((d) => ({ debtor: nama(d.debtorId), creditor: nama(d.creditorId), amount: d.amount }));
-    const perOrang = new Map();
-    for (const d of daftar) {
-      const o = perOrang.get(d.debtorId) ?? { owes: 0, owedTo: [] };
-      o.owes += d.amount;
-      o.owedTo.push({ party: nama(d.creditorId), amount: d.amount });
-      perOrang.set(d.debtorId, o);
-    }
-    const debtors = [...perOrang.entries()].map(([id, o]) => ({ party: nama(id), totalOwes: o.owes, owesTo: o.owedTo }));
-    debtors.sort((a, b) => (b.totalOwes === a.totalOwes ? a.party.id - b.party.id : b.totalOwes - a.totalOwes));
-    return { debts, debtors };
+    const urut = (a, b) => (b.amount === a.amount ? a.party.id - b.party.id : b.amount - a.amount);
+    const myDebts = daftar.filter((d) => d.debtorId === ctx.userId).map((d) => ({ party: nama(d.creditorId), amount: d.amount })).sort(urut);
+    const myReceivables = daftar.filter((d) => d.creditorId === ctx.userId).map((d) => ({ party: nama(d.debtorId), amount: d.amount })).sort(urut);
+    const sendiri = saldo.get(ctx.userId) ?? NOL;
+    return { members, myDebts, myReceivables, myBalance: sendiri.balance };
   }
 
   // Ringkasan saya lintas grup: grup ACTIVE selalu tampil, grup mantan hanya bila masih bersaldo.

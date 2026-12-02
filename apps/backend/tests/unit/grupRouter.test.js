@@ -159,3 +159,50 @@ describe("router grup", async () => {
     ]);
   });
 });
+
+describe("router grup: rangkuman tugas", async () => {
+  const buka = [];
+  after(() => Promise.all(buka.map((s) => s.tutup())));
+
+  const mulai = async () => {
+    const panggilan = [];
+    const router = buatRouterGrup({
+      layanan: buatLayananPalsu().layanan,
+      layananTugas: { tugas: async (ctx) => (panggilan.push(ctx), { myRole: ctx.role }) },
+      requireAuth: buatRequireAuth({ secret: SECRET }),
+      requireActiveMember: buatAkses({ db: dbPalsu }).requireActiveMember,
+      idempoten: idempotenPalsu,
+    });
+    const server = await mulaiAplikasi((app) => app.use("/api/groups", router));
+    buka.push(server);
+    const minta = async (path, userId) => {
+      const headers = Number.isInteger(userId) ? { authorization: "Bearer " + token(userId) } : {};
+      const res = await fetch(server.url + "/api/groups" + path, { headers });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    };
+    return { router, minta, panggilan };
+  };
+
+  it("rute tasks hanya dipasang bila layanannya disuntik", async () => {
+    const { router } = await mulai();
+    assert.ok(rute(router).some((r) => r.path === "/:groupId/tasks"), "rute tasks tidak terpasang");
+    const tanpa = buatRouterGrup({
+      layanan: buatLayananPalsu().layanan,
+      requireAuth: buatRequireAuth({ secret: SECRET }),
+      requireActiveMember: buatAkses({ db: dbPalsu }).requireActiveMember,
+      idempoten: idempotenPalsu,
+    });
+    assert.equal(rute(tanpa).some((r) => r.path === "/:groupId/tasks"), false);
+  });
+
+  it("tasks memakai requireActiveMember dan meneruskan peran pemanggil", async () => {
+    const { minta, panggilan } = await mulai();
+    assert.equal((await minta("/7/tasks")).status, 401);
+    assert.equal((await minta("/7/tasks", 4)).status, 403);
+    assert.equal((await minta("/7/tasks", 2)).status, 403);
+    assert.deepEqual(panggilan, []);
+    const h = await minta("/7/tasks", 1);
+    assert.equal(h.status, 200);
+    assert.deepEqual(panggilan, [{ userId: 1, groupId: 7, role: "OWNER" }]);
+  });
+});

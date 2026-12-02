@@ -20,6 +20,26 @@ npm install
 > (`migrate` menjadi `migration`). Proyek ini memakai Prisma 7 (`^7` di
 > `package.json`), jadi `npm install` biasa sudah cukup.
 
+### Setiap kali menarik perubahan (git pull)
+
+Prisma Client hasil generate ada di `src/generated/` dan **tidak dikomit**
+(lihat `.gitignore`), jadi ia tidak ikut saat `git pull`. Begitu skema Prisma
+berubah di branch yang kamu tarik, client lama tidak mengenal kolom atau model
+baru dan setiap query ke sana gagal dengan `Unknown field ...` atau
+`Cannot read properties of undefined`. Galat itu muncul hanya saat menyentuh
+database sungguhan: cek sintaks dan tes unit tetap hijau, sehingga mudah
+disalahartikan sebagai bug kode.
+
+Jalankan ini setelah tiap `git pull`:
+
+```bash
+cd apps/backend
+npm install            # memasang dependensi baru dan menjalankan prisma generate lewat postinstall
+```
+
+Kalau ada migration baru, terapkan juga ke database yang kamu pakai (bagian 4
+untuk database pengembangan, bagian 6 untuk database tes).
+
 ## 2. Siapkan file environment
 
 ```bash
@@ -50,6 +70,7 @@ Variabel di bawah punya nilai bawaan untuk pengembangan lokal. Server memeriksa 
 | `EMAIL_FROM` | `PatunganKu <no-reply@patunganku.local>` | Pengirim email |
 | `GEMINI_API_KEY` | kosong | Hanya untuk verifikasi struk (lihat bagian Verifikasi struk di bawah) |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Model Gemini untuk verifikasi struk |
+| `STRUK_READER_URL` | kosong | Alamat layanan pembaca struk milik tim. Diisi: verifikasi memakai layanan itu, bukan Gemini |
 | `AZURE_STORAGE_CONNECTION_STRING` | nilai Azurite di `.env.example` | Penyimpanan struk dan bukti pelunasan |
 | `PAYMENT_ENC_KEY` | kosong | Kunci AES-256 untuk nomor rekening: base64 dari 32 byte. Bila kosong, endpoint metode pembayaran menjawab 500 |
 | `TRUST_PROXY` | `0` | Jumlah proxy tepercaya di depan aplikasi (0 sampai 5), isi 1 di belakang Caddy |

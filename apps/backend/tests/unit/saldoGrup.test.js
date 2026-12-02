@@ -52,9 +52,9 @@ describe("saldo: ringkasan grup", () => {
     assert.deepEqual(hasil, {
       members: [
         { party: pihak(1, "Aqi"), owes: 0, owed: 40000, balance: 40000 },
-        { party: pihak(2, "Bintang"), owes: 30000, owed: 0, balance: -30000 },
-        { party: pihak(3, "Citra", "LEFT"), owes: 10000, owed: 0, balance: -10000 },
-        { party: pihak(4, "Dewi"), owes: 0, owed: 0, balance: 0 },
+        { party: pihak(2, "Bintang"), owes: null, owed: null, balance: -30000 },
+        { party: pihak(3, "Citra", "LEFT"), owes: null, owed: null, balance: -10000 },
+        { party: pihak(4, "Dewi"), owes: null, owed: null, balance: 0 },
       ],
     });
     assert.equal(hasil.members.reduce((t, m) => t + m.balance, 0), 0);
@@ -79,7 +79,7 @@ describe("saldo: ringkasan grup", () => {
 
   it("grup tanpa ledger sama sekali: semua anggota ACTIVE bersaldo nol", async () => {
     const hasil = await layananDari(buatDb()).ringkasanGrup(aktif);
-    assert.deepEqual(hasil.members.map((m) => [m.party.id, m.owes, m.owed, m.balance]), [[1, 0, 0, 0], [2, 0, 0, 0], [4, 0, 0, 0]]);
+    assert.deepEqual(hasil.members.map((m) => [m.party.id, m.owes, m.owed, m.balance]), [[1, 0, 0, 0], [2, null, null, 0], [4, null, null, 0]]);
   });
 });
 
@@ -93,6 +93,7 @@ describe("saldo: rincian satu anggota", () => {
       party: pihak(2, "Bintang"),
       owes: 30000,
       owed: 5000,
+      balance: -25000,
       counterparties: [
         { party: pihak(1, "Aqi"), amount: 30000, direction: "X_OWES", breakdown: { group: 30000, individual: 0, settled: 0 }, pendingPayments: 10000, payable: 20000 },
         { party: pihak(4, "Dewi"), amount: 5000, direction: "X_IS_OWED", breakdown: { group: -5000, individual: 0, settled: 0 }, pendingPayments: 0, payable: 0 },
@@ -113,11 +114,10 @@ describe("saldo: rincian satu anggota", () => {
     assert.deepEqual([hasil.counterparties[0].pendingPayments, hasil.counterparties[0].payable], [0, 30000]);
   });
 
-  it("melihat anggota lain: pendingPayments dan payable null dan tabel pelunasan tidak dibaca", async () => {
+  it("melihat anggota lain: hanya akumulasi, tanpa pihak lawan, dan tabel pelunasan tidak dibaca (K55)", async () => {
     const db = buatDb({ entri: k25, pending: [{ receiverId: 1, amount: 10000 }] });
     const hasil = await layananDari(db).rincian(aktif, 2);
-    assert.equal(hasil.party.id, 2);
-    assert.deepEqual([hasil.counterparties[0].pendingPayments, hasil.counterparties[0].payable], [null, null]);
+    assert.deepEqual(hasil, { party: pihak(2, "Bintang"), owes: null, owed: null, balance: -30000, counterparties: null });
     assert.equal(ambil(db, "paymentConfirmation.findMany").length, 0);
   });
 
@@ -126,12 +126,12 @@ describe("saldo: rincian satu anggota", () => {
     assert.deepEqual(hasil.counterparties, [
       { party: pihak(2, "Bintang"), amount: 30000, direction: "X_IS_OWED", breakdown: { group: -30000, individual: 0, settled: 0 }, pendingPayments: 0, payable: 0 },
     ]);
-    assert.deepEqual([hasil.owes, hasil.owed], [0, 30000]);
+    assert.deepEqual([hasil.owes, hasil.owed, hasil.balance], [0, 30000, 30000]);
   });
 
   it("anggota tanpa catatan ledger: owes dan owed nol, tanpa counterparties", async () => {
     const hasil = await layananDari(buatDb({ entri: k25 })).rincian(aktif, 4);
-    assert.deepEqual(hasil, { party: pihak(4, "Dewi"), owes: 0, owed: 0, counterparties: [] });
+    assert.deepEqual(hasil, { party: pihak(4, "Dewi"), owes: null, owed: null, balance: 0, counterparties: null });
   });
 
   it("mantan anggota melihat rincian dirinya sendiri; untuk orang lain 403 tanpa membaca apa pun", async () => {
