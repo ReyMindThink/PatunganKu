@@ -88,4 +88,17 @@ describe("router komplain", async () => {
     assert.equal((await minta("GET", "/7/complaints?status=SALAH", 1)).status, 400);
     assert.deepEqual(panggilan.map((p) => p.n), ["daftar"]);
   });
+
+  it("tanpa query, limit bawaan tetap terisi supaya paginasi tidak menerima undefined", async () => {
+    bersih();
+    assert.equal((await minta("GET", "/7/complaints", 1)).status, 200);
+    assert.deepEqual(panggilan[0].args[1], { limit: 20 });
+  });
+
+  it("limit di atas batas ditolak 400, bukan dipotong diam-diam", async () => {
+    bersih();
+    assert.equal((await minta("GET", "/7/complaints?limit=101", 1)).status, 400);
+    assert.equal((await minta("GET", "/7/complaints?limit=100", 1)).status, 200);
+    assert.equal(panggilan[0].args[1].limit, 100);
+  });
 });

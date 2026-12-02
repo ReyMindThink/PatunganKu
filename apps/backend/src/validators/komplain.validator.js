@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { KOMPLAIN } from "../config/constants.js";
-import { idParam } from "./common.js";
+import { idParam, kursorSkema, limitSkema } from "./common.js";
 
+export const komplainGrupParams = idParam("groupId");
 export const komplainTransaksiParams = idParam("groupId", "transactionId");
 export const komplainParams = idParam("groupId", "complaintId");
 
@@ -25,8 +26,10 @@ export const putusanKomplainSchema = z
     }
   });
 
+// limit dan cursor memakai skema bersama: limitSkema sudah membawa nilai bawaan, dan tanpa itu
+// layanan menerima limit undefined yang ditolak ambilHalaman.
 export const daftarKomplainQuery = z.object({
   status: z.enum(KOMPLAIN.STATUS).optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
-  cursor: z.string().optional(),
+  limit: limitSkema,
+  cursor: kursorSkema,
 });

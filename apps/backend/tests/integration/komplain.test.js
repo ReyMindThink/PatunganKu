@@ -143,7 +143,13 @@ describe("komplain transaksi di SQL Server", () => {
   it("CHECK database: status di luar daftar dan keputusan tanpa pemutus ditolak", async () => {
     const r = await buatRuang();
     const dasar = { groupId: r.grup.id, transactionId: r.transaksi.id, userId: r.pengadu.id, message: "uji" };
-    await harusDitolak(() => prisma.complaint.create({ data: { ...dasar, status: "MAYBE" } }), "CK_Complaint_status", "status tak dikenal");
+    // Keputusan diisi lengkap supaya hanya CK_Complaint_status yang mungkin dilanggar: status di luar
+    // daftar tanpa pemutus melanggar dua CHECK sekaligus, dan SQL Server bebas melaporkan yang mana saja.
+    await harusDitolak(
+      () => prisma.complaint.create({ data: { ...dasar, status: "MAYBE", decidedBy: r.pemilik.id, decidedAt: new Date() } }),
+      "CK_Complaint_status",
+      "status tak dikenal",
+    );
     await harusDitolak(() => prisma.complaint.create({ data: { ...dasar, status: "ACCEPTED" } }), "CK_Complaint_decided", "diputuskan tanpa pemutus");
     await harusDitolak(
       () => prisma.complaint.create({ data: { ...dasar, status: "OPEN", decidedBy: r.pemilik.id, decidedAt: new Date() } }),

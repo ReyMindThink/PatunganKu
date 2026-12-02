@@ -3,8 +3,7 @@
 import { Router } from "express";
 import { validate } from "../middlewares/validate.js";
 import { kirim } from "../utils/respond.js";
-import { ajukanKomplainSchema, daftarKomplainQuery, komplainParams, komplainTransaksiParams, putusanKomplainSchema } from "../validators/komplain.validator.js";
-import { grupParams } from "../validators/keanggotaan.validator.js";
+import { ajukanKomplainSchema, daftarKomplainQuery, komplainGrupParams, komplainParams, komplainTransaksiParams, putusanKomplainSchema } from "../validators/komplain.validator.js";
 
 const ctxDari = (req) => ({ userId: req.user.id, groupId: req.membership.groupId, role: req.membership.role });
 
@@ -23,7 +22,7 @@ export function buatRouterKomplain({ layanan, requireAuth, requireActiveMember, 
     })),
   );
 
-  r.get("/:groupId/complaints", anggota, validate({ params: grupParams, query: daftarKomplainQuery }), async (req, res) => {
+  r.get("/:groupId/complaints", anggota, validate({ params: komplainGrupParams, query: daftarKomplainQuery }), async (req, res) => {
     kirim(res, await layanan.daftar(ctxDari(req), req.valid.query));
   });
 
