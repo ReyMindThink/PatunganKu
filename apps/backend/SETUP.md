@@ -50,6 +50,7 @@ Variabel di bawah punya nilai bawaan untuk pengembangan lokal. Server memeriksa 
 | `EMAIL_FROM` | `PatunganKu <no-reply@patunganku.local>` | Pengirim email |
 | `GEMINI_API_KEY` | kosong | Hanya untuk verifikasi struk (lihat bagian Verifikasi struk di bawah) |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Model Gemini untuk verifikasi struk |
+| `STRUK_READER_URL` | kosong | Alamat layanan pembaca struk milik tim. Diisi: verifikasi memakai layanan itu, bukan Gemini |
 | `AZURE_STORAGE_CONNECTION_STRING` | nilai Azurite di `.env.example` | Penyimpanan struk dan bukti pelunasan |
 | `PAYMENT_ENC_KEY` | kosong | Kunci AES-256 untuk nomor rekening: base64 dari 32 byte. Bila kosong, endpoint metode pembayaran menjawab 500 |
 | `TRUST_PROXY` | `0` | Jumlah proxy tepercaya di depan aplikasi (0 sampai 5), isi 1 di belakang Caddy |
