@@ -1,6 +1,7 @@
 {
   "info": {
     "name": "PatunganKu API",
+    "description": "Request siap pakai untuk backend PatunganKu. Urutan folder mengikuti urutan alur yang masuk akal: daftar akun, metode pembayaran (wajib sebelum gabung grup), grup, transaksi, struk, persetujuan, saldo, pelunasan, komplain. Semua respons sukses berbentuk { data }.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -23,8 +24,12 @@
       "value": ""
     },
     {
+      "key": "userId",
+      "value": ""
+    },
+    {
       "key": "groupId",
-      "value": "1"
+      "value": ""
     },
     {
       "key": "groupCode",
@@ -32,19 +37,27 @@
     },
     {
       "key": "transactionId",
-      "value": "1"
+      "value": ""
     },
     {
       "key": "paymentId",
-      "value": "1"
+      "value": ""
+    },
+    {
+      "key": "methodId",
+      "value": ""
+    },
+    {
+      "key": "complaintId",
+      "value": ""
     }
   ],
   "item": [
     {
-      "name": "Health",
+      "name": "0 Health",
       "item": [
         {
-          "name": "Health check",
+          "name": "Health",
           "event": [],
           "request": {
             "method": "GET",
@@ -60,22 +73,44 @@
               ]
             }
           }
+        },
+        {
+          "name": "Ready",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health/ready",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health",
+                "ready"
+              ]
+            }
+          }
         }
       ]
     },
     {
-      "name": "Auth",
+      "name": "1 Auth",
       "item": [
         {
-          "name": "Register",
+          "name": "Daftar",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const j = pm.response.json();",
-                  "if (j.token) pm.collectionVariables.set(\"token\", j.token);"
+                  "const d = pm.response.json().data;",
+                  "if (d && d.accessToken) {",
+                  "  pm.collectionVariables.set(\"token\", d.accessToken);",
+                  "  if (d.user) pm.collectionVariables.set(\"userId\", d.user.id);",
+                  "}"
                 ]
               }
             }
@@ -90,7 +125,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"rahasia123\",\n  \"name\": \"Nama User\",\n  \"phone\": \"08123456789\"\n}",
+              "raw": "{\n  \"email\": \"rasyid@example.com\",\n  \"password\": \"rahasia123\",\n  \"name\": \"Rasyid\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -111,15 +146,18 @@
           }
         },
         {
-          "name": "Login",
+          "name": "Masuk",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const j = pm.response.json();",
-                  "if (j.token) pm.collectionVariables.set(\"token\", j.token);"
+                  "const d = pm.response.json().data;",
+                  "if (d && d.accessToken) {",
+                  "  pm.collectionVariables.set(\"token\", d.accessToken);",
+                  "  if (d.user) pm.collectionVariables.set(\"userId\", d.user.id);",
+                  "}"
                 ]
               }
             }
@@ -134,7 +172,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"rahasia123\"\n}",
+              "raw": "{\n  \"email\": \"rasyid@example.com\",\n  \"password\": \"rahasia123\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -155,20 +193,155 @@
           }
         },
         {
-          "name": "Me",
+          "name": "Perbarui token",
           "event": [],
           "request": {
-            "method": "GET",
-            "header": [],
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "url": {
-              "raw": "{{baseUrl}}/api/auth/me",
+              "raw": "{{baseUrl}}/api/auth/refresh",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "auth",
-                "me"
+                "refresh"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Keluar",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Lupa kata sandi",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"rasyid@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/password/forgot",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "password",
+                "forgot"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reset kata sandi",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"\",\n  \"password\": \"rahasiabaru123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/password/reset",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "password",
+                "reset"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Konfirmasi ganti email",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/email/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "email",
+                "confirm"
               ]
             }
           }
@@ -176,18 +349,247 @@
       ]
     },
     {
-      "name": "Groups",
+      "name": "2 Akun saya",
       "item": [
         {
-          "name": "Buat grup",
+          "name": "Profil",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah profil",
+          "event": [],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rasyid Rayhan\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ganti kata sandi",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"rahasia123\",\n  \"newPassword\": \"rahasiabaru123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/me/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "password"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Minta ganti email",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"baru@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/me/email/change",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "email",
+                "change"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ajukan hapus akun",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"rahasia123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/me/deletion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "deletion"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ringkasan beranda",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "summary"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Saldo lintas grup",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me/balances",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "balances"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Metode pembayaran",
+      "description": "Wajib punya minimal satu metode BANK atau EWALLET aktif sebelum bisa gabung grup.",
+      "item": [
+        {
+          "name": "Daftar metode saya",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/me/payment-methods",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "payment-methods"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tambah metode bank",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const g = pm.response.json().group;",
-                  "if (g) { pm.collectionVariables.set(\"groupId\", g.id); pm.collectionVariables.set(\"groupCode\", g.code); }"
+                  "const d = pm.response.json().data;",
+                  "if (d) pm.collectionVariables.set(\"methodId\", d.id);"
                 ]
               }
             }
@@ -198,6 +600,188 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"BANK\",\n  \"provider\": \"BCA\",\n  \"accountNo\": \"1234567890\",\n  \"accountName\": \"Rasyid Rayhan\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/me/payment-methods",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "payment-methods"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tambah metode tunai",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"CASH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/me/payment-methods",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "payment-methods"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah metode",
+          "event": [],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"BNI\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/me/payment-methods/{{methodId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "payment-methods",
+                "{{methodId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Nonaktifkan metode",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/me/payment-methods/{{methodId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "me",
+                "payment-methods",
+                "{{methodId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Metode milik anggota lain",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members/{{userId}}/payment-methods",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "members",
+                "{{userId}}",
+                "payment-methods"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 Grup",
+      "item": [
+        {
+          "name": "Buat grup",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data;",
+                  "if (d) {",
+                  "  pm.collectionVariables.set(\"groupId\", d.id);",
+                  "  if (d.code) pm.collectionVariables.set(\"groupCode\", d.code);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "body": {
@@ -230,6 +814,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "body": {
@@ -290,22 +878,323 @@
               ]
             }
           }
+        },
+        {
+          "name": "Ubah grup",
+          "event": [],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Kos Mawar 2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Daftar anggota",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "members"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ringkasan tugas",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "tasks"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah peran anggota",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members/{{userId}}/role",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "members",
+                "{{userId}}",
+                "role"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Keluarkan anggota",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"sudah pindah kos\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/members/{{userId}}/remove",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "members",
+                "{{userId}}",
+                "remove"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Keluar dari grup",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/leave",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "leave"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Alihkan kepemilikan",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/ownership/transfer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "ownership",
+                "transfer"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ganti foto grup",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "photo"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Foto grup",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "photo"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hapus foto grup",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "photo"
+              ]
+            }
+          }
         }
       ]
     },
     {
-      "name": "Transactions",
+      "name": "5 Transaksi",
       "item": [
         {
-          "name": "Buat transaksi (EQUAL)",
+          "name": "Buat transaksi EQUAL_ALL",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const t = pm.response.json().transaction;",
-                  "if (t) pm.collectionVariables.set(\"transactionId\", t.id);"
+                  "const d = pm.response.json().data;",
+                  "if (d) pm.collectionVariables.set(\"transactionId\", d.id);"
                 ]
               }
             }
@@ -316,11 +1205,15 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"description\": \"Belanja bulanan\",\n  \"amount\": 100001,\n  \"mode\": \"EQUAL\",\n  \"participantIds\": [\n    1,\n    2\n  ]\n}",
+              "raw": "{\n  \"description\": \"Belanja bulanan\",\n  \"amount\": 100000,\n  \"mode\": \"EQUAL_ALL\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -342,19 +1235,34 @@
           }
         },
         {
-          "name": "Buat transaksi (CUSTOM)",
-          "event": [],
+          "name": "Buat transaksi CUSTOM",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data;",
+                  "if (d) pm.collectionVariables.set(\"transactionId\", d.id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"description\": \"Makan malam\",\n  \"amount\": 50000,\n  \"mode\": \"CUSTOM\",\n  \"splits\": [\n    {\n      \"userId\": 1,\n      \"amount\": 30000\n    },\n    {\n      \"userId\": 2,\n      \"amount\": 20000\n    }\n  ]\n}",
+              "raw": "{\n  \"description\": \"Makan malam\",\n  \"amount\": 50000,\n  \"mode\": \"CUSTOM\",\n  \"participants\": [\n    {\n      \"userId\": 1,\n      \"amount\": 30000\n    },\n    {\n      \"userId\": 2,\n      \"amount\": 20000\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -382,7 +1290,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions",
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions?limit=20",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -390,16 +1298,140 @@
                 "api",
                 "groups",
                 "{{groupId}}",
-                "transactions"
+                "transactions?limit=20"
               ]
             }
           }
         },
         {
-          "name": "Upload struk",
+          "name": "Detail transaksi",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transactions",
+                "{{transactionId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah draf",
+          "event": [],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 120000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transactions",
+                "{{transactionId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hapus draf",
+          "event": [],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transactions",
+                "{{transactionId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kirim transaksi",
+          "event": [],
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions/{{transactionId}}/submit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transactions",
+                "{{transactionId}}",
+                "submit"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 Struk",
+      "item": [
+        {
+          "name": "Unggah struk",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -427,11 +1459,16 @@
           }
         },
         {
-          "name": "Verifikasi struk (Gemini)",
+          "name": "Verifikasi struk",
           "event": [],
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions/{{transactionId}}/receipt/verify",
               "host": [
@@ -448,14 +1485,186 @@
               ]
             }
           }
+        },
+        {
+          "name": "Ambil foto struk",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions/{{transactionId}}/receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transactions",
+                "{{transactionId}}",
+                "receipt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Daftar barang",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions/{{transactionId}}/receipt/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transactions",
+                "{{transactionId}}",
+                "receipt",
+                "items"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Simpan daftar barang",
+          "event": [],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"name\": \"Beras 5kg\",\n      \"qty\": 1,\n      \"unitPrice\": 65000,\n      \"subtotal\": 65000\n    },\n    {\n      \"name\": \"Minyak goreng 2L\",\n      \"qty\": 1,\n      \"unitPrice\": 35000,\n      \"subtotal\": 35000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions/{{transactionId}}/receipt/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transactions",
+                "{{transactionId}}",
+                "receipt",
+                "items"
+              ]
+            }
+          }
         }
       ]
     },
     {
-      "name": "Balances",
+      "name": "7 Persetujuan",
       "item": [
         {
-          "name": "Saldo dan rekomendasi pelunasan",
+          "name": "Daftar persetujuan",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/approvals?status=OPEN",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "approvals?status=OPEN"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Detail persetujuan",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/approvals/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "approvals",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Beri suara",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vote\": \"APPROVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/approvals/1/votes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "approvals",
+                "1",
+                "votes"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 Saldo dan utang",
+      "item": [
+        {
+          "name": "Saldo grup",
           "event": [],
           "request": {
             "method": "GET",
@@ -473,22 +1682,63 @@
               ]
             }
           }
+        },
+        {
+          "name": "Saldo satu anggota",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/balances/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "balances",
+                "{{userId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Utang saya di grup",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/debts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "debts"
+              ]
+            }
+          }
         }
       ]
     },
     {
-      "name": "Payments",
+      "name": "9 Pelunasan",
       "item": [
         {
-          "name": "Buat pelunasan",
+          "name": "Ajukan pelunasan (tunai)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const p = pm.response.json().payment;",
-                  "if (p) pm.collectionVariables.set(\"paymentId\", p.id);"
+                  "const d = pm.response.json().data;",
+                  "if (d) pm.collectionVariables.set(\"paymentId\", d.id);"
                 ]
               }
             }
@@ -499,11 +1749,15 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"receiverId\": 1,\n  \"amount\": 20000\n}",
+              "raw": "{\n  \"receiverId\": 1,\n  \"amount\": 20000,\n  \"methodType\": \"CASH\",\n  \"note\": \"dibayar langsung\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -525,27 +1779,48 @@
           }
         },
         {
-          "name": "Setujui / tolak pelunasan",
+          "name": "Ajukan pelunasan (transfer, dengan bukti)",
           "event": [],
           "request": {
-            "method": "PATCH",
+            "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"decision\": \"CONFIRMED\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "proof",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "receiverId",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "amount",
+                  "value": "20000",
+                  "type": "text"
+                },
+                {
+                  "key": "methodType",
+                  "value": "BANK",
+                  "type": "text"
+                },
+                {
+                  "key": "methodId",
+                  "value": "{{methodId}}",
+                  "type": "text"
                 }
-              }
+              ]
             },
             "url": {
-              "raw": "{{baseUrl}}/api/groups/{{groupId}}/payments/{{paymentId}}",
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/payments",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -553,8 +1828,7 @@
                 "api",
                 "groups",
                 "{{groupId}}",
-                "payments",
-                "{{paymentId}}"
+                "payments"
               ]
             }
           }
@@ -575,6 +1849,371 @@
                 "groups",
                 "{{groupId}}",
                 "payments"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Detail pelunasan",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/payments/{{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "payments",
+                "{{paymentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bukti pelunasan",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/payments/{{paymentId}}/proof",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "payments",
+                "{{paymentId}}",
+                "proof"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Konfirmasi pelunasan",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/payments/{{paymentId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "payments",
+                "{{paymentId}}",
+                "confirm"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tolak pelunasan",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Uang belum masuk\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/payments/{{paymentId}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "payments",
+                "{{paymentId}}",
+                "reject"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Batalkan pengajuan",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/payments/{{paymentId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "payments",
+                "{{paymentId}}",
+                "cancel"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Komplain",
+      "item": [
+        {
+          "name": "Ajukan komplain",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data;",
+                  "if (d) pm.collectionVariables.set(\"complaintId\", d.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Nominalnya tidak sesuai struk\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/transactions/{{transactionId}}/complaints",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "transactions",
+                "{{transactionId}}",
+                "complaints"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Daftar komplain",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/complaints?status=OPEN",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "complaints?status=OPEN"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Detail komplain",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/complaints/{{complaintId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "complaints",
+                "{{complaintId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Putuskan komplain",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"ACCEPTED\",\n  \"reason\": \"Struk tidak cocok dengan nominal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/groups/{{groupId}}/complaints/{{complaintId}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "groups",
+                "{{groupId}}",
+                "complaints",
+                "{{complaintId}}",
+                "decision"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Notifikasi",
+      "item": [
+        {
+          "name": "Daftar notifikasi",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications?limit=20"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Jumlah belum dibaca",
+          "event": [],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/unread-count",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "unread-count"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tandai satu dibaca",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/1/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "1",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tandai semua dibaca",
+          "event": [],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "read-all"
               ]
             }
           }
