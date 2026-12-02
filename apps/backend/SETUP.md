@@ -20,6 +20,26 @@ npm install
 > (`migrate` menjadi `migration`). Proyek ini memakai Prisma 7 (`^7` di
 > `package.json`), jadi `npm install` biasa sudah cukup.
 
+### Setiap kali menarik perubahan (git pull)
+
+Prisma Client hasil generate ada di `src/generated/` dan **tidak dikomit**
+(lihat `.gitignore`), jadi ia tidak ikut saat `git pull`. Begitu skema Prisma
+berubah di branch yang kamu tarik, client lama tidak mengenal kolom atau model
+baru dan setiap query ke sana gagal dengan `Unknown field ...` atau
+`Cannot read properties of undefined`. Galat itu muncul hanya saat menyentuh
+database sungguhan: cek sintaks dan tes unit tetap hijau, sehingga mudah
+disalahartikan sebagai bug kode.
+
+Jalankan ini setelah tiap `git pull`:
+
+```bash
+cd apps/backend
+npm install            # memasang dependensi baru dan menjalankan prisma generate lewat postinstall
+```
+
+Kalau ada migration baru, terapkan juga ke database yang kamu pakai (bagian 4
+untuk database pengembangan, bagian 6 untuk database tes).
+
 ## 2. Siapkan file environment
 
 ```bash
