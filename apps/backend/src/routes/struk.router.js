@@ -62,6 +62,11 @@ export function buatRouterStruk({ layanan, requireAuth, requireActiveMember, ide
     status: 200,
     body: { data: await layanan.simpanBarang(tx, ctxDari(req), req.valid.params.transactionId, req.body) },
   })));
+  r.get("/:groupId/transactions/:transactionId/receipt", anggota, params, async (req, res) => {
+    const { buffer, tipe } = await layanan.foto(ctxDari(req), req.valid.params.transactionId);
+    res.set({ "Content-Type": tipe, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    res.send(buffer);
+  });
   r.get("/:groupId/transactions/:transactionId/receipt/items", anggota, params, async (req, res) => {
     kirim(res, await layanan.barang(ctxDari(req), req.valid.params.transactionId));
   });

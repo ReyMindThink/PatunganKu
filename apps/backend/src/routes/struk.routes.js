@@ -4,7 +4,7 @@
 import "dotenv/config";
 import { STRUK } from "../config/constants.js";
 import { prisma } from "../lib/prisma.js";
-import { deleteReceipt, readReceiptBuffer, uploadReceipt } from "../lib/blob.js";
+import { deleteReceipt, readReceiptBuffer, readReceiptFile, uploadReceipt } from "../lib/blob.js";
 import { buatPembacaStrukLokal } from "../lib/pembacaStrukLokal.js";
 import { buatPemverifGemini } from "../lib/pemverifGemini.js";
 import { requireActiveMember, requireAuth } from "../middlewares/auth.js";
@@ -22,7 +22,7 @@ const pemverif = alamatPembaca
   : buatPemverifGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" });
 const layanan = buatLayananStruk({
   db: prisma,
-  penyimpanan: { simpan: uploadReceipt, baca: readReceiptBuffer, hapus: deleteReceipt },
+  penyimpanan: { simpan: uploadReceipt, baca: readReceiptBuffer, unduh: readReceiptFile, hapus: deleteReceipt },
   pemverif,
   bacaTransaksi: transaksi.bacaDetail,
 });

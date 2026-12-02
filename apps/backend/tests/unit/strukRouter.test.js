@@ -22,7 +22,12 @@ const dbPalsu = { groupMember: { findUnique: async ({ where }) => tabel[where.gr
 
 async function siapkan({ jam } = {}) {
   const panggilan = [];
-  const layanan = new Proxy({}, { get: (_, nama) => async (...args) => { panggilan.push({ nama, args }); return { nama }; } });
+  const layanan = new Proxy({}, {
+    get: (_, nama) => async (...args) => {
+      panggilan.push({ nama, args });
+      return nama === "foto" ? { buffer: Buffer.from("isi-struk"), tipe: "image/png" } : { nama };
+    },
+  });
   const catatan = [];
   const idempotenPalsu = (label) => (fn) => async (req, res) => {
     catatan.push({ label, body: req.body });
@@ -51,7 +56,14 @@ async function siapkan({ jam } = {}) {
     }
     const res = await fetch(server.url + "/api/groups" + path, { method: metode, headers, body });
     const teks = await res.text();
-    return { res, status: res.status, body: teks === "" ? null : JSON.parse(teks) };
+    // Rute foto struk membalas byte gambar, bukan JSON, jadi penguraian yang gagal bukan kegagalan tes.
+    let isi = null;
+    try {
+      isi = teks === "" ? null : JSON.parse(teks);
+    } catch {
+      isi = null;
+    }
+    return { res, status: res.status, teks, body: isi };
   };
   return { router, server, minta, panggilan, catatan };
 }
@@ -71,7 +83,7 @@ describe("router struk", async () => {
   it("setiap rute: tanpa token 401; non-anggota, LEFT, REMOVED, grup tak ada 403; id tak sah 400; ACTIVE sukses", async () => {
     const { router, minta } = await mulai();
     const semua = rute(router);
-    assert.equal(semua.length, 4);
+    assert.equal(semua.length, 5);
     for (const r of semua) {
       assert.ok(r.path.includes(":groupId") && r.path.includes(":transactionId"), r.path);
       const nama = r.metode + " " + r.path;
@@ -182,5 +194,18 @@ describe("router struk", async () => {
     assert.deepEqual(catatan, []);
     assert.deepEqual(panggilan.at(-1).nama, "barang");
     assert.deepEqual(panggilan.at(-1).args, [CTX, 5]);
+  });
+
+  it("baca foto struk: isi dikirim apa adanya dengan header yang tidak dapat ditebak atau disimpan", async () => {
+    const { server, minta, panggilan } = await mulai();
+    const h = await minta("/7/transactions/5/receipt", { userId: 1, metode: "GET" });
+    assert.equal(h.status, 200);
+    assert.deepEqual(panggilan.at(-1).nama, "foto");
+    assert.deepEqual(panggilan.at(-1).args, [CTX, 5]);
+    const mentah = await fetch(server.url + "/api/groups/7/transactions/5/receipt", { headers: { authorization: "Bearer " + token(1) } });
+    assert.equal(mentah.headers.get("content-type"), "image/png");
+    assert.equal(mentah.headers.get("cache-control"), "private, no-store");
+    assert.equal(mentah.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(Buffer.from(await mentah.arrayBuffer()).toString(), "isi-struk");
   });
 });

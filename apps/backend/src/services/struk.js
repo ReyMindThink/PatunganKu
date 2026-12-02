@@ -14,6 +14,9 @@ const PILIH = { id: true, groupId: true, payerId: true, amount: true, status: tr
 const konflik = (pesan) => new HttpError(409, "invalid-state", pesan);
 const hulu = (pesan) => new HttpError(502, "upstream-error", pesan);
 
+// Tipe yang kita unggah sendiri; selain itu blob dilayani sebagai octet-stream supaya browser
+// tidak menebak-nebak isinya.
+const TIPE_GAMBAR = ["image/jpeg", "image/png", "image/webp"];
 const PILIH_BARANG = { id: true, name: true, qty: true, unitPrice: true, subtotal: true };
 const PILIH_EKSTRAKSI_BARANG = { id: true, version: true, source: true, createdAt: true, items: { select: PILIH_BARANG, orderBy: { id: "asc" } } };
 
@@ -174,5 +177,22 @@ export function buatLayananStruk({ db = null, penyimpanan, pemverif, bacaTransak
     return objekBarang(dipakai, t.amount);
   }
 
-  return { unggah, verifikasi, simpanBarang, barang };
+  // Foto struk untuk riwayat, layar konfirmasi admin, dan layar komplain. Aturan siapa boleh
+  // melihat mengikuti muatTransaksi: draf hanya penalangnya, transaksi lain seluruh anggota.
+  // Alamat blob tidak pernah keluar dari backend; yang dikirim hanya isinya.
+  async function foto(ctx, transactionId) {
+    if (db === null) throw new Error("layanan struk: db belum disuntikkan");
+    const t = await muatTransaksi(db, ctx, transactionId, { pilih: PILIH });
+    if (t.receiptUrl === null) throw new HttpError(404, "not-found", "Transaksi ini belum memiliki foto struk.");
+    let isi;
+    try {
+      isi = await penyimpanan.unduh(t.receiptUrl);
+    } catch (e) {
+      if (Boolean(e) && e.statusCode === 404) throw new HttpError(404, "not-found", "Berkas foto struk tidak ditemukan.");
+      throw e;
+    }
+    return { buffer: isi.buffer, tipe: TIPE_GAMBAR.includes(isi.tipe) ? isi.tipe : "application/octet-stream" };
+  }
+
+  return { unggah, verifikasi, simpanBarang, barang, foto };
 }

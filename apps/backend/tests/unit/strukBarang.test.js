@@ -43,7 +43,12 @@ function buatDunia(awal = {}) {
   return { db, log, keadaan: s };
 }
 
-const layananDari = (db) => buatLayananStruk({ db, penyimpanan: {}, pemverif: async () => ({}), bacaTransaksi: async () => ({}) });
+const layananDari = (db, penyimpanan = {}) => buatLayananStruk({ db, penyimpanan, pemverif: async () => ({}), bacaTransaksi: async () => ({}) });
+const galat404Blob = () => {
+  const e = new Error("blob hilang");
+  e.statusCode = 404;
+  return e;
+};
 const penalang = { userId: 1, groupId: 7, role: "OWNER" };
 const anggota = { userId: 2, groupId: 7, role: "MEMBER" };
 const galat = (status, code) => (e) => e.status === status && e.code === code;
@@ -168,5 +173,52 @@ describe("struk.barang", () => {
   it("tanpa db disuntikkan adalah kesalahan pemrogram, bukan galat pengguna", async () => {
     const layanan = buatLayananStruk({ penyimpanan: {}, pemverif: async () => ({}), bacaTransaksi: async () => ({}) });
     await assert.rejects(() => layanan.barang(penalang, 5), /db belum disuntikkan/);
+  });
+});
+
+describe("struk.foto", () => {
+  const penyimpanan = (isi) => ({ unduh: async () => isi });
+
+  it("mengembalikan isi dan tipe berkas apa adanya untuk tipe gambar yang kita unggah", async () => {
+    for (const tipe of ["image/jpeg", "image/png", "image/webp"]) {
+      const { db } = buatDunia();
+      const hasil = await layananDari(db, penyimpanan({ buffer: Buffer.from("isi"), tipe })).foto(penalang, 5);
+      assert.deepEqual([hasil.buffer.toString(), hasil.tipe], ["isi", tipe]);
+    }
+  });
+
+  it("tipe tak dikenal dilayani sebagai octet-stream, bukan ditebak browser", async () => {
+    const { db } = buatDunia();
+    const hasil = await layananDari(db, penyimpanan({ buffer: Buffer.from("isi"), tipe: "text/html" })).foto(penalang, 5);
+    assert.equal(hasil.tipe, "application/octet-stream");
+  });
+
+  it("transaksi tanpa struk: 404, dan penyimpanan tidak disentuh", async () => {
+    const { db, keadaan } = buatDunia();
+    keadaan.transaksi[5].receiptUrl = null;
+    let disentuh = false;
+    const p = { unduh: async () => { disentuh = true; return {}; } };
+    await assert.rejects(() => layananDari(db, p).foto(penalang, 5), galat(404, "not-found"));
+    assert.equal(disentuh, false);
+  });
+
+  it("blob yang hilang menjadi 404, bukan 500", async () => {
+    const { db } = buatDunia();
+    const p = { unduh: async () => { throw galat404Blob(); } };
+    await assert.rejects(() => layananDari(db, p).foto(penalang, 5), galat(404, "not-found"));
+  });
+
+  it("galat penyimpanan lain tidak disamarkan menjadi 404", async () => {
+    const { db } = buatDunia();
+    const p = { unduh: async () => { throw new Error("azurite mati"); } };
+    await assert.rejects(() => layananDari(db, p).foto(penalang, 5), /azurite mati/);
+  });
+
+  it("draf hanya terlihat penalangnya; setelah aktif, anggota lain boleh melihat", async () => {
+    const { db, keadaan } = buatDunia();
+    const p = penyimpanan({ buffer: Buffer.from("isi"), tipe: "image/jpeg" });
+    await assert.rejects(() => layananDari(db, p).foto(anggota, 5), galat(404, "not-found"));
+    keadaan.transaksi[5].status = "ACTIVE";
+    assert.equal((await layananDari(db, p).foto(anggota, 5)).tipe, "image/jpeg");
   });
 });

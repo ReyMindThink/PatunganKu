@@ -36,6 +36,14 @@ describe("struk di SQL Server", () => {
   const penyimpanan = {
     simpan: async (buffer) => { const nama = randomUUID() + ".bin"; blob.set(nama, buffer); return nama; },
     baca: async (nama) => { if (blob.has(nama) === false) throw new Error("blob tidak ada"); return blob.get(nama); },
+    unduh: async (nama) => {
+      if (blob.has(nama) === false) {
+        const e = new Error("blob tidak ada");
+        e.statusCode = 404;
+        throw e;
+      }
+      return { buffer: blob.get(nama), tipe: "image/jpeg" };
+    },
     hapus: async (nama) => { blob.delete(nama); },
   };
   const pemverif = async () => {
@@ -396,5 +404,38 @@ describe("struk di SQL Server", () => {
     assert.equal((await tulis(url, "PUT", r.user[1], { items: [] })).status, 404);
     const lain = await buatRuang(1);
     assert.equal((await tulis(lain.base + "/" + t.id + "/receipt/items", "PUT", lain.user[0], { items: [] })).status, 404);
+  });
+
+  it("foto struk: terbaca anggota setelah aktif, byte-nya utuh, alamat blob tidak bocor, dan tanpa struk 404", async () => {
+    const r = await buatRuang(2);
+    const t = await buatDraft(r, 70000);
+    const urlFoto = r.base + "/" + t.id + "/receipt";
+
+    const belum = await kirim(urlFoto, { user: r.user[0] });
+    assert.equal(belum.status, 404);
+    assert.equal(belum.body.code, "not-found");
+
+    const bytes = gambar("struk-riwayat");
+    assert.equal((await unggah(r, t.id, bytes)).status, 200);
+    assert.equal((await verifikasi(r, t.id)).status, 200);
+
+    // Penalang dapat melihatnya sejak masih draf; anggota lain belum.
+    const milikPenalang = await fetch(server.url + "/api/groups" + urlFoto, { headers: { authorization: "Bearer " + token(r.user[0].id) } });
+    assert.equal(milikPenalang.status, 200);
+    assert.equal(milikPenalang.headers.get("content-type"), "image/jpeg");
+    assert.equal(milikPenalang.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await milikPenalang.arrayBuffer()), bytes);
+    assert.equal((await kirim(urlFoto, { user: r.user[1] })).status, 404);
+
+    // Setelah aktif, seluruh anggota dapat membukanya dari riwayat.
+    assert.equal((await kirimTrx(r, t.id)).status, 200);
+    const dilihatAnggota = await fetch(server.url + "/api/groups" + urlFoto, { headers: { authorization: "Bearer " + token(r.user[1].id) } });
+    assert.equal(dilihatAnggota.status, 200);
+    assert.deepEqual(Buffer.from(await dilihatAnggota.arrayBuffer()), bytes);
+
+    // Nama blob tidak pernah ikut di respons JSON mana pun.
+    const detail = await kirim(r.base + "/" + t.id, { user: r.user[1] });
+    assert.equal(detail.body.data.hasReceipt, true);
+    assert.equal(detail.teks.includes(".bin"), false);
   });
 });
