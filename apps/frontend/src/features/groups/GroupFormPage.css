@@ -1,0 +1,32 @@
+.group-form-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.group-form-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 24px;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-kicker {
+  color: var(--brand-blue);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.group-form-card h1 {
+  margin: -8px 0 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}

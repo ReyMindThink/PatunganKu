@@ -1,0 +1,23 @@
+.round-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 9999px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  transition: background-color 150ms var(--ease), border-color 150ms var(--ease), transform 150ms var(--ease);
+}
+
+.round-icon:active {
+  transform: scale(0.96);
+}
+
+.round-icon:hover {
+  background: var(--bg-raised);
+}

@@ -1,0 +1,86 @@
+.receipt {
+  position: relative;
+  flex-shrink: 0;
+  width: 293px;
+  height: 443.979px;
+  overflow: hidden;
+  color: #ffffff;
+  font-size: 12.5px;
+  line-height: 16px;
+  user-select: none;
+}
+
+.receipt__paper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Stacked bottom-up: spacing below is measured from the design. */
+.receipt__body {
+  position: absolute;
+  inset: 0 15.5px 58.4px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.receipt__items {
+  margin: 0 0 19.6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9.2px;
+  list-style: none;
+}
+
+.receipt__row {
+  display: grid;
+  grid-template-columns: 42.7px 1fr auto;
+  white-space: nowrap;
+}
+
+.receipt__row span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.receipt__rule {
+  display: flex;
+  flex-direction: column;
+  gap: 3.5px;
+}
+
+.receipt__rule img {
+  width: 100%;
+  height: 2px;
+  display: block;
+}
+
+.receipt__total {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin: 8.8px 0 30.5px;
+  line-height: 28px;
+}
+
+.receipt__total span {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.receipt__total strong {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.receipt__barcode {
+  width: 200px;
+  height: auto;
+  margin: 10.6px auto 8px;
+  display: block;
+}

@@ -1,0 +1,51 @@
+/* App shell: stacked mobile layout below 768px, sidebar + main pane from 768px up. */
+.route-viewport {
+  min-height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.route-viewport--auth {
+  background: var(--brand-blue);
+}
+
+.mobile-app {
+  display: block;
+}
+
+.desktop-app {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .mobile-app {
+    display: none;
+  }
+
+  .desktop-app {
+    display: flex;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg-canvas);
+  }
+
+  .desktop-main {
+    min-width: 0;
+    flex: 1;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .desktop-route {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+  }
+
+  .desktop-route > .page,
+  .desktop-route > .history-page {
+    min-height: 100%;
+    height: 100%;
+  }
+}

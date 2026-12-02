@@ -1,0 +1,42 @@
+.desktop-welcome {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px;
+  background: var(--accent-lime);
+  color: #111111;
+  text-align: center;
+}
+
+.desktop-welcome__logo {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--brand-blue);
+}
+
+/* logo.svg is drawn at 17px; scaling it keeps the coin crisp (vector). */
+.desktop-welcome__logo img {
+  width: 36px;
+  height: 36px;
+  display: block;
+}
+
+.desktop-welcome h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.desktop-welcome p {
+  margin: 0;
+  color: rgba(17, 17, 17, 0.65);
+  font-size: 12.5px;
+}

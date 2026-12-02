@@ -1,0 +1,188 @@
+.app-header {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(20px, 7vw, 40px);
+  padding: calc(clamp(20px, 7.5vw, 42px) + env(safe-area-inset-top)) 24px
+    clamp(20px, 7vw, 36px);
+  background: var(--brand-blue);
+  color: #ffffff;
+}
+
+.app-header__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.app-header__brand {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: clamp(21px, 5.7vw, 32px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+button.app-header__brand {
+  cursor: pointer;
+}
+
+.app-header__brand img {
+  width: 44px;
+  height: 44px;
+  display: block;
+}
+
+.app-header__profile {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  cursor: pointer;
+  border: 2px solid rgba(0, 0, 0, 0.18);
+  border-radius: 50%;
+  background: var(--accent-pink);
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.app-header__greeting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.app-header__intro {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-header__intro h1 {
+  margin: 0;
+  font-size: clamp(18px, 6vw, 36px);
+  font-weight: 700;
+  line-height: 1.12;
+}
+
+.app-header__intro p {
+  margin: 6px 0 0;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: clamp(13px, 3.8vw, 22px);
+}
+
+.app-header__add {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform 150ms var(--ease);
+}
+
+.app-header__add:active {
+  transform: scale(0.94);
+}
+
+.app-header__add img {
+  width: 26.5px;
+  height: 26.5px;
+  display: block;
+}
+
+.app-header button:focus-visible {
+  outline-color: var(--brand-yellow);
+}
+
+.desktop-sidebar .app-header {
+  gap: 20px;
+  padding: 24px 18px 20px;
+}
+
+.desktop-sidebar .app-header__brand {
+  gap: 8px;
+  font-size: 19px;
+}
+
+.desktop-sidebar .app-header__brand img {
+  width: 44px;
+  height: 44px;
+}
+
+.desktop-sidebar .app-header__profile {
+  width: 44px;
+  height: 44px;
+  font-size: 15px;
+}
+
+.desktop-sidebar .app-header__intro h1 {
+  font-size: 17px;
+}
+
+.desktop-sidebar .app-header__intro p {
+  font-size: 13px;
+}
+
+.desktop-sidebar .app-header__add img {
+  width: 26.5px;
+  height: 26.5px;
+}
+
+.add-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% - 6px);
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  width: 200px;
+  padding: 4px;
+  border: 1px solid #000000;
+  border-radius: 12px;
+  background: var(--brand-yellow);
+  box-shadow: 0 8px 24px rgba(23, 21, 18, 0.12);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease), visibility 180ms;
+}
+
+.add-menu.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.add-menu button {
+  min-height: 40px;
+  padding: 8px 12px;
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #000000;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  transition: background-color 150ms var(--ease);
+}
+
+.add-menu button:hover {
+  background: rgba(0, 0, 0, 0.08);
+}

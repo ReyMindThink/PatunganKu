@@ -1,0 +1,58 @@
+.avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--hairline);
+  border-radius: 9999px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.avatar--xs {
+  width: 28px;
+  height: 28px;
+  font-size: 11px;
+}
+
+.avatar--sm {
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+}
+
+.avatar--md {
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+}
+
+.avatar--lg {
+  width: 72px;
+  height: 72px;
+  font-size: 24px;
+}
+
+.avatar--tone-0 {
+  background: #e6ecfa;
+  color: var(--brand-blue);
+}
+
+.avatar--tone-1 {
+  background: #fef4bf;
+  color: #5c4b00;
+}
+
+.avatar--tone-2 {
+  background: var(--accent-lime);
+  color: #1f3307;
+}
+
+.avatar--tone-3 {
+  background: #fde4f5;
+  color: #7c185b;
+}
+
+.avatar--tone-profile {
+  background: var(--accent-pink);
+  color: var(--text-primary);
+}
