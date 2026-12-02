@@ -1,0 +1,6 @@
+# Foto struk untuk pengujian manual. Jangan pernah ikut ter-commit: isinya nota
+# belanja sungguhan (nama toko, tanggal, kadang nomor kartu terpotong), dan
+# repo ini publik. Yang disimpan di git hanya berkas .gitignore ini.
+*
+!.gitignore
+!BACA.txt

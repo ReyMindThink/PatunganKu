@@ -1,0 +1,13 @@
+Taruh 3 sampai 10 foto struk asli di folder ini (.jpg, .jpeg, .png, atau .webp),
+lalu dari apps/backend jalankan:
+
+    node scripts/uji-pembaca-struk.mjs foto-uji/
+
+Foto di sini tidak ikut ter-commit, sudah diabaikan lewat .gitignore.
+
+Supaya hasilnya berguna untuk Bintang, usahakan contohnya beragam:
+- struk yang rapi dan terang (acuan normal)
+- struk dengan angka tanpa pemisah ribuan
+- struk yang baris totalnya agak tertutup atau terlipat
+- struk yang difoto miring atau agak gelap
+- satu foto yang jelas BUKAN struk, untuk memastikan penolakannya benar

@@ -1,34 +1,14 @@
-# Endpoint yang sudah berjalan — panduan integrasi frontend
+# Panduan integrasi frontend PatunganKu
 
-Dokumen ini diturunkan dari kode di branch `main` (commit `428d6e6`, 2 Desember 2026), bukan dari rancangan. Yang tertulis di sini sudah ada, sudah berjalan, dan sudah diuji: 823 tes unit dan 147 tes integrasi terhadap SQL Server sungguhan.
+Untuk Aqidatul. Disusun per layar yang disepakati kelompok, dan isinya diturunkan langsung dari kode backend di branch `main` (2 Desember 2026), bukan dari rancangan. Semua yang tertulis di sini sudah berjalan dan sudah diuji: 823 tes unit dan 147 tes integrasi terhadap SQL Server sungguhan.
 
-## 1. Kenapa dokumen ini perlu ada
+Satu catatan sebelum mulai: `docs/api-contract.md` dan `docs/frontend-brief.md` adalah dokumen rancangan lama yang ditulis sebelum backend dibangun. Isinya berbeda dari backend yang berjalan sekarang. Pakai dokumen ini sebagai acuan.
 
-`docs/api-contract.md` dan `docs/frontend-brief.md` adalah dokumen **rancangan**. Keduanya ditulis sebelum backend dibangun dan memuat banyak endpoint yang sampai hari ini belum dibuat: Socket.IO, chat, dana kelompok, mode ITEMIZED, revisi, pengingat utang. `frontend-brief.md` sendiri menulisnya terus terang di bagian 1 ("Status: rancangan Tahap 0"), tapi kalimat itu mudah terlewat ketika dokumennya dipakai sebagai acuan harian.
+## 1. Aturan dasar
 
-Akibatnya nyata: kalau frontend ditulis dari dua dokumen itu, sebagian pekerjaannya akan membangun hal yang tidak punya pasangan di backend, dan baru ketahuan saat integrasi.
+Delapan hal ini berlaku di seluruh aplikasi dan menentukan bentuk modul API-nya.
 
-Dokumen ini memuat satu hal saja: **apa yang bisa dipanggil hari ini.** Bila berbeda dari dua dokumen tersebut, untuk keadaan sekarang dokumen ini yang benar.
-
-## 2. Keadaan frontend sekarang
-
-Per pemeriksaan berkas per berkas di `apps/frontend`:
-
-| Yang diperiksa | Hasil |
-|---|---|
-| Pemanggilan HTTP (`fetch`, `axios`, `useQuery`, `swr`) | 0 |
-| `dependencies` | hanya `react` dan `react-dom` |
-| Sumber data layar | `src/data/mockData.ts`, 284 baris data karangan |
-| `src/types/index.ts` | tipe buatan sendiri, bukan bentuk respons API |
-| `git log -S"fetch("` pada `apps/frontend` | kosong, belum pernah ada |
-
-Jadi tidak ada lapisan API yang rusak atau terhapus; lapisan itu belum pernah dibuat. Commit yang berjudul "tambah folder frontend dan integrasi API" isinya folder `.figma/make/`, yaitu hasil ekspor Figma Make.
-
-Kesimpulan yang penting untuk ketenangan kerja: **belum ada apa pun yang bisa "salah pas integrasi"**, karena sambungannya belum ada. Yang dihadapi bukan memperbaiki bug integrasi, melainkan menulis satu lapisan API baru. Itu pekerjaan yang batasnya jelas dan kontraknya ada di bawah ini.
-
-## 3. Lima aturan yang menentukan seluruh lapisan API
-
-**3.1 Alamat dan bungkus respons.** Semua rute berawalan `/api`, basis pengembangan `http://localhost:4000`. Setiap respons sukses dibungkus:
+**1.1 Alamat dan bungkus respons.** Semua rute berawalan `/api`, basis pengembangan `http://localhost:4000`. Setiap respons sukses dibungkus:
 
 ```json
 { "data": { ... } }
@@ -40,15 +20,17 @@ Daftar yang bisa panjang memakai kursor dan membawa `page`:
 { "data": [ ... ], "page": { "nextCursor": "...", "hasMore": true } }
 ```
 
-`nextCursor` bernilai `null` bila sudah habis. Jangan membaca `response.data` langsung sebagai isi; isinya selalu satu tingkat di dalam.
+`nextCursor` bernilai `null` bila sudah habis. Isinya jangan ditafsirkan, cukup dikirim balik apa adanya di query `cursor`.
 
-**3.2 Error.** Format `application/problem+json`. Logika klien memakai `code`, teks untuk pengguna memakai `detail`. Validasi gagal (`code: "validation-failed"`) membawa `errors` berisi `{ field, message }`. Bentuk `{ error, message }` tidak dipakai.
+**1.2 Error.** Berformat `application/problem+json`. Logika klien memakai `code`, teks untuk pengguna memakai `detail`. Validasi gagal (`code` bernilai `validation-failed`) membawa `errors` berisi `{ field, message }` sehingga bisa ditempel ke kolom yang salah.
 
-**3.3 Id selalu string.** Ini perbedaan terbesar dengan tipe mock yang ada sekarang. `Group.id`, `Transaction.id`, `TransactionItem.id`, dan semua id lain bertipe string buram. Jangan melakukan aritmetika, pengurutan numerik, atau `id + 1` padanya.
+**1.3 Autentikasi.** Semua endpoint selain `/api/auth/*` menuntut header `Authorization: Bearer <accessToken>`.
 
-**3.4 Uang selalu bilangan bulat rupiah.** Tidak ada pecahan. Pemisah ribuan diformat di klien. Angka saldo selalu diambil dari server, tidak dihitung sendiri di klien.
+**1.4 Id berupa angka.** Semua id bertipe bilangan bulat, jadi `id: number` yang sudah dipakai di `src/types/index.ts` sudah benar. Walaupun angkanya berurutan, jangan menurunkan makna darinya: jangan mengurutkan dengan id, jangan menebak id berikutnya, dan jangan menampilkannya ke pengguna.
 
-**3.5 Gambar tidak bisa lewat `src`.** Tiga endpoint gambar (foto struk, bukti pelunasan, foto grup) mengembalikan byte gambar dan menuntut header `Authorization`. Atribut `src` pada `<img>` tidak mengirim header, jadi harus:
+**1.5 Uang berupa bilangan bulat rupiah.** Tidak ada pecahan. Pemisah ribuan diformat di klien. Angka saldo selalu diambil dari server, jangan dihitung sendiri.
+
+**1.6 Gambar perlu header, jadi tidak bisa lewat `src`.** Foto struk, bukti pelunasan, dan foto grup dikirim sebagai byte gambar dan menuntut `Authorization`. Atribut `src` pada `<img>` tidak mengirim header, jadi:
 
 ```ts
 const r = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
@@ -56,17 +38,17 @@ const blobUrl = URL.createObjectURL(await r.blob());
 // pakai blobUrl, lalu URL.revokeObjectURL(blobUrl) saat komponen dilepas
 ```
 
-Responsnya juga `Cache-Control: private, no-store`, jadi jangan diandalkan ikut cache browser.
+**1.7 Idempotency-Key.** Kirim UUID v4 di header `Idempotency-Key` pada setiap endpoint tulis selain endpoint auth. Satu niat aksi memakai satu kunci: percobaan ulang karena jaringan putus atau dobel tap memakai kunci yang sama, sehingga transaksi tidak tercatat dua kali. Niat baru memakai kunci baru.
 
-**3.6 Idempotency-Key.** Kirim UUID v4 di header `Idempotency-Key` pada setiap endpoint tulis selain endpoint auth. Satu niat aksi satu kunci: percobaan ulang karena jaringan putus atau dobel tap memakai kunci yang sama, sehingga transaksi tidak dobel. Niat baru pakai kunci baru.
+**1.8 Pembaruan layar.** Ambil ulang data lewat REST saat layar dibuka dan setelah setiap aksi tulis. Untuk grup sebesar yang kita tangani, itu sudah cukup.
 
-## 4. Login dan sesi
+## 2. Masuk dan sesi
 
 `POST /api/auth/login` mengembalikan:
 
 ```json
 { "data": {
-  "user": { "id": "...", "name": "...", "email": "..." },
+  "user": { "id": 1, "name": "Rasyid", "email": "rasyid@example.com" },
   "accessToken": "...",
   "refreshToken": null,
   "refreshMode": "NONE",
@@ -74,232 +56,356 @@ Responsnya juga `Cache-Control: private, no-store`, jadi jangan diandalkan ikut 
 } }
 ```
 
-`refreshMode` yang dikirim server sekarang hanya `NONE` atau `BODY`, tergantung tabel sesi. Mode `COOKIE` ada di rancangan tapi belum dibuat, jadi belum perlu didukung. Selama `refreshMode` bernilai `NONE`, token kedaluwarsa berarti pengguna login ulang.
+Baca `refreshMode` dan ikuti nilainya: `NONE` berarti tidak ada pembaruan token, jadi saat token kedaluwarsa pengguna diminta masuk lagi; `BODY` berarti simpan `refreshToken` dan kirimkan di body saat memanggil `POST /api/auth/refresh`.
 
-Semua endpoint selain `/api/auth/*` menuntut header `Authorization: Bearer <accessToken>`.
+## 3. Peta layar ke endpoint
 
-## 5. Endpoint yang sudah ada (67)
+Awalan `/api/groups/:groupId` disingkat **G**, dan `G/transactions/:transactionId` disingkat **T**.
 
-### 5.1 Kesehatan layanan
+### 3.1 Daftar akun dan masuk
 
-| Metode | Jalur |
+| Aksi | Endpoint |
 |---|---|
-| GET | `/api/health` |
-| GET | `/api/health/ready` |
+| Daftar | `POST /api/auth/register` |
+| Masuk | `POST /api/auth/login` |
+| Keluar | `POST /api/auth/logout` |
+| Lupa kata sandi | `POST /api/auth/password/forgot` |
+| Reset kata sandi | `POST /api/auth/password/reset` |
 
-### 5.2 Autentikasi
+Alur lupa kata sandi butuh pengiriman email yang belum dipasang, jadi untuk sekarang endpoint-nya menjawab 503. Layarnya boleh dibuat, tapi jangan dijadikan jalur utama saat demo.
 
-| Metode | Jalur | Catatan |
-|---|---|---|
-| POST | `/api/auth/register` | |
-| POST | `/api/auth/login` | |
-| POST | `/api/auth/refresh` | hanya berguna bila `refreshMode` = `BODY` |
-| POST | `/api/auth/logout` | |
-| POST | `/api/auth/password/forgot` | 503 bila `SMTP_URL` belum diisi |
-| POST | `/api/auth/password/reset` | |
-| POST | `/api/auth/email/confirm` | |
+### 3.2 Profil
 
-### 5.3 Akun saya
+Halaman profil yang disepakati memuat metode pembayaran, riwayat struk, rincian utang, dan status pembayaran masuk. Semuanya dari endpoint berikut.
 
-| Metode | Jalur | Catatan |
-|---|---|---|
-| GET | `/api/me` | profil |
-| PATCH | `/api/me` | ubah profil |
-| POST | `/api/me/password` | ganti kata sandi |
-| POST | `/api/me/email/change` | 503 tanpa SMTP |
-| POST | `/api/me/deletion` | |
-| GET | `/api/me/summary` | ringkasan untuk beranda |
-| GET | `/api/me/balances` | saldo lintas grup |
-| GET | `/api/me/payment-methods` | |
-| POST | `/api/me/payment-methods` | |
-| PATCH | `/api/me/payment-methods/:methodId` | |
-| DELETE | `/api/me/payment-methods/:methodId` | bisa 409, lihat 6.2 |
-
-### 5.4 Grup dan keanggotaan
-
-| Metode | Jalur | Catatan |
-|---|---|---|
-| POST | `/api/groups` | buat grup |
-| GET | `/api/groups` | daftar grup saya |
-| POST | `/api/groups/join` | body berisi kode grup, lihat 6.2 |
-| GET | `/api/groups/:groupId` | |
-| PATCH | `/api/groups/:groupId` | ubah nama dan pengaturan |
-| GET | `/api/groups/:groupId/members` | |
-| GET | `/api/groups/:groupId/tasks` | ringkasan tugas, baru |
-| PUT | `/api/groups/:groupId/members/:userId/role` | |
-| POST | `/api/groups/:groupId/members/:userId/remove` | |
-| POST | `/api/groups/:groupId/leave` | |
-| POST | `/api/groups/:groupId/ownership/transfer` | |
-| PUT | `/api/groups/:groupId/photo` | multipart |
-| GET | `/api/groups/:groupId/photo` | byte gambar, lihat 3.5 |
-| DELETE | `/api/groups/:groupId/photo` | |
-| GET | `/api/groups/:groupId/members/:userId/payment-methods` | nomor rekening tujuan transfer |
-
-### 5.5 Transaksi
-
-| Metode | Jalur | Catatan |
-|---|---|---|
-| POST | `/api/groups/:groupId/transactions` | hasilnya DRAFT, hanya pembuatnya yang melihat |
-| GET | `/api/groups/:groupId/transactions` | query `month`, `status`, `limit`, `cursor` |
-| GET | `/api/groups/:groupId/transactions/:transactionId` | memuat `receipt`, lihat 6.3 |
-| PATCH | `/api/groups/:groupId/transactions/:transactionId` | DRAFT saja; mengubah nominal membatalkan verifikasi |
-| DELETE | `/api/groups/:groupId/transactions/:transactionId` | DRAFT saja |
-| POST | `/api/groups/:groupId/transactions/:transactionId/submit` | jadi ACTIVE atau PENDING_APPROVAL |
-
-Status yang mungkin: `DRAFT`, `PENDING_APPROVAL`, `ACTIVE`, `REJECTED`, `EXPIRED`, `WITHDRAWN`, `TAKEN_DOWN`. Semuanya huruf besar.
-
-Mode pembagian yang **didukung backend** hanya `EQUAL_ALL` dan `CUSTOM`. Nilai `EQUAL_SUBSET` dan `ITEMIZED` ada di daftar tapi ditolak, jadi jangan dibuat layarnya.
-
-### 5.6 Struk
-
-| Metode | Jalur | Catatan |
-|---|---|---|
-| POST | `/api/groups/:groupId/transactions/:transactionId/receipt` | multipart, maksimal 5 MB |
-| POST | `.../receipt/verify` | memanggil modul AI, lihat 6.3 |
-| GET | `.../receipt` | **byte foto struk**, baru; lihat 3.5 |
-| PUT | `.../receipt/items` | pembayar menyunting daftar barang, baru; lihat 6.4 |
-| GET | `.../receipt/items` | daftar barang terbaru, baru |
-
-Endpoint `GET .../extraction` yang tertulis di dokumen rancangan **tidak ada**. Hasil baca struk sekarang menempel di respons detail transaksi sebagai field `receipt`.
-
-### 5.7 Persetujuan
-
-| Metode | Jalur | Catatan |
-|---|---|---|
-| GET | `/api/groups/:groupId/approvals` | |
-| GET | `/api/groups/:groupId/approvals/:approvalId` | pakai flag `canVote` dan `myVote` dari server |
-| POST | `/api/groups/:groupId/approvals/:approvalId/votes` | body `vote`: `APPROVE` atau `REJECT` |
-
-### 5.8 Saldo dan utang
-
-| Metode | Jalur | Catatan |
-|---|---|---|
-| GET | `/api/groups/:groupId/balances` | ringkasan anggota, sebagian disamarkan |
-| GET | `/api/groups/:groupId/balances/:userId` | rincian satu anggota |
-| GET | `/api/groups/:groupId/debts` | **bentuknya berubah**, lihat 6.1 |
-
-### 5.9 Pelunasan
-
-| Metode | Jalur | Catatan |
-|---|---|---|
-| POST | `/api/groups/:groupId/payments` | ajukan pelunasan dengan bukti |
-| GET | `/api/groups/:groupId/payments` | |
-| GET | `/api/groups/:groupId/payments/:paymentId` | |
-| GET | `/api/groups/:groupId/payments/:paymentId/proof` | byte gambar bukti, lihat 3.5 |
-| POST | `.../confirm` | penerima menyatakan uang sudah masuk |
-| POST | `.../reject` | |
-| POST | `.../cancel` | pembayar membatalkan pengajuannya |
-
-### 5.10 Komplain
-
-| Metode | Jalur | Catatan |
-|---|---|---|
-| POST | `/api/groups/:groupId/transactions/:transactionId/complaints` | 201; body `message` 5 sampai 500 karakter |
-| GET | `/api/groups/:groupId/complaints` | query `status`, `limit`, `cursor` |
-| GET | `/api/groups/:groupId/complaints/:complaintId` | |
-| POST | `/api/groups/:groupId/complaints/:complaintId/decision` | body `decision` dan `reason` |
-
-### 5.11 Notifikasi
-
-| Metode | Jalur |
+| Bagian layar | Endpoint |
 |---|---|
-| GET | `/api/notifications` |
-| GET | `/api/notifications/unread-count` |
-| POST | `/api/notifications/read-all` |
-| POST | `/api/notifications/:notificationId/read` |
+| Data diri | `GET /api/me`, `PATCH /api/me` |
+| Ganti kata sandi | `POST /api/me/password` |
+| Ganti email | `POST /api/me/email/change`, lalu `POST /api/auth/email/confirm` |
+| Ringkasan untuk beranda | `GET /api/me/summary` |
+| Saldo di semua grup | `GET /api/me/balances` |
+| Metode pembayaran | lihat 3.3 |
+| Riwayat struk | lihat 3.10 |
+| Hapus akun | `POST /api/me/deletion` |
 
-## 6. Empat perubahan yang mematahkan tipe lama
+### 3.3 Metode pembayaran
 
-### 6.1 Utang jadi privat
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Daftar metode saya | `GET /api/me/payment-methods` | |
+| Tambah metode | `POST /api/me/payment-methods` | `kind` bernilai `BANK`, `EWALLET`, atau `CASH` |
+| Ubah metode | `PATCH /api/me/payment-methods/:methodId` | |
+| Nonaktifkan metode | `DELETE /api/me/payment-methods/:methodId` | bisa ditolak 409, lihat 5.2 |
+| Rekening anggota lain | `GET G/members/:userId/payment-methods` | dipakai layar pelunasan untuk menampilkan nomor tujuan |
 
-Keputusan rapat: siapa berutang ke siapa hanya diketahui orang yang bersangkutan; anggota lain hanya melihat total plus-minus uangnya sendiri.
+Nomor rekening disimpan terenkripsi di server dan dikembalikan dalam bentuk tersamar.
 
-Akibatnya pada `GET /groups/:groupId/balances`: untuk anggota lain, `owes` dan `owed` bernilai `null`, hanya `balance` yang terisi. Untuk diri sendiri ketiganya terisi. Pada rincian, `counterparties` bernilai `null` untuk orang lain.
+### 3.4 Beranda
 
-`GET /groups/:groupId/debts` berganti bentuk sama sekali:
+| Aksi | Endpoint |
+|---|---|
+| Daftar grup saya | `GET /api/groups` |
+| Ringkasan lintas grup | `GET /api/me/summary` |
+| Jumlah notifikasi belum dibaca | `GET /api/notifications/unread-count` |
+
+### 3.5 Buat grup dan gabung grup
+
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Buat grup | `POST /api/groups` | respons memuat `code` yang dibagikan ke calon anggota |
+| Gabung grup | `POST /api/groups/join` | body berisi `code`; **periksa metode pembayaran dulu**, lihat 5.2 |
+
+### 3.6 Detail grup
+
+Halaman ini berbentuk umpan notifikasi dengan empat tab: anggota, transaksi, saldo, dan tugas.
+
+| Tab atau aksi | Endpoint | Catatan |
+|---|---|---|
+| Umpan notifikasi | `GET /api/notifications` | lihat 3.14 untuk daftar jenisnya |
+| Anggota | `GET G/members` | peran bernilai `OWNER`, `ADMIN`, atau `MEMBER` |
+| Transaksi | `GET G/transactions` | query `month`, `status`, `limit`, `cursor` |
+| Saldo | `GET G/balances` | sebagian angka disamarkan, lihat 5.1 |
+| Tugas | `GET G/tasks` | bentuknya di bawah |
+| Pengaturan grup | `PATCH G` | |
+| Foto grup | `PUT G/photo`, `GET G/photo`, `DELETE G/photo` | gambar, lihat 1.6 |
+| Ubah peran anggota | `PUT G/members/:userId/role` | hanya admin |
+| Keluarkan anggota | `POST G/members/:userId/remove` | hanya admin |
+| Keluar dari grup | `POST G/leave` | |
+| Alihkan kepemilikan | `POST G/ownership/transfer` | hanya pemilik |
+
+Tab tugas dipakai untuk badge dan penyaring "apa yang perlu saya kerjakan". `GET G/tasks` mengembalikan:
 
 ```json
 { "data": {
-  "members": [ ... ],
-  "myDebts": [ { "to": { ... }, "amount": 25000 } ],
-  "myReceivables": [ { "from": { ... }, "amount": 40000 } ],
+  "myRole": "ADMIN",
+  "isAdmin": true,
+  "approvalsToVote": 2,
+  "transactionsAwaitingAdmin": 1,
+  "complaintsOpen": 0,
+  "incomingPayments": { "pending": 1, "total": 20000 },
   "myBalance": 15000
 } }
 ```
 
-Aturan UI yang mengikuti: jangan pernah menampilkan nilai `null` sebagai `0`. `null` berarti "tidak boleh tahu", dan `0` berarti "lunas". Dua hal itu beda dan tidak boleh tertukar di layar.
+### 3.7 Unggah struk dan verifikasi
 
-### 6.2 Wajib punya metode transfer sebelum gabung grup
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Buat transaksi | `POST G/transactions` | hasilnya `DRAFT`, hanya pembuatnya yang melihat |
+| Unggah foto struk | `POST T/receipt` | multipart, field bernama `receipt`, maksimal 5 MB |
+| Verifikasi | `POST T/receipt/verify` | memanggil modul AI |
+| Baca hasilnya | `GET T` | hasil ada di field `receipt` |
 
-`POST /groups/join` menolak dengan 409 `code: "transfer-method-required"` bila pengguna belum punya metode pembayaran aktif berjenis `BANK` atau `EWALLET`. Alasannya, anggota yang tidak bisa ditransfer membuat pelunasan mustahil.
+Layar hasil verifikasi punya **dua jalur**, sesuai kesepakatan:
 
-Dampak ke layar: alur gabung grup harus memeriksa dulu `GET /me/payment-methods`, dan kalau kosong, arahkan ke layar tambah metode pembayaran sebelum kolom kode grup bisa dikirim. Jangan menampilkan error 409 ini sebagai kegagalan teknis; itu langkah yang memang harus dilalui.
+1. **AI berhasil membaca.** Tampilkan total dan nama toko yang terbaca, lalu minta pengguna memastikan.
+2. **AI gagal membaca.** Tampilkan alasannya dari field `receipt` dalam bahasa Indonesia (bukan struk, keyakinan rendah, total tak terbaca, dugaan struk ganda), lalu **tetap beri tombol lanjut** supaya pengguna bisa mengisi sendiri. Jangan membuat pengguna berhenti di layar ini.
 
-Aturan yang sama berlaku terbalik di `DELETE /me/payment-methods/:methodId`: menonaktifkan metode transfer terakhir ditolak 409 selama pengguna masih anggota aktif suatu grup.
+Field `receipt` selalu berisi bacaan AI yang asli, walaupun pembayar sudah menyuntingnya, sehingga admin tetap bisa membandingkan saat menyetujui.
 
-### 6.3 Hasil baca struk dan jalur gagalnya
+### 3.8 Daftar nota dan suntingannya
 
-`GET /groups/:groupId/transactions/:transactionId` membawa field `receipt` yang isinya keputusan AI beserta alasannya dalam bahasa Indonesia. Alasan yang mungkin: bukan struk, keyakinan rendah, total tak terbaca, dugaan struk ganda, dan aman.
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Lihat daftar barang | `GET T/receipt/items` | |
+| Simpan daftar barang | `PUT T/receipt/items` | hanya selama transaksi `DRAFT` |
 
-Layar hasil verifikasi harus punya **dua jalur**, sesuai keputusan rapat: ketika AI gagal, pengguna tetap diberi pilihan melanjutkan dengan mengisi sendiri, bukan dibuat berhenti. Field `receipt` selalu menampilkan bacaan AI yang asli walaupun pembayar sudah menyuntingnya, sehingga admin tetap bisa membandingkan.
+`GET T/receipt/items` mengembalikan `{ source, version, savedAt, items, itemsTotal, amount, difference }`. `source` bernilai `PAYER` bila pembayar sudah menyunting, atau `AI` bila masih bacaan asli.
 
-Satu hal teknis yang perlu diketahui: modul AI tidak mengirim angka keyakinan, jadi adapter di backend mengisinya 1 atau 0. Ambang 0,6 yang pernah disebut tidak lagi memutuskan apa pun. Jangan menampilkan persentase keyakinan di layar, karena angkanya bukan ukuran sungguhan.
+Tiga hal yang menentukan layar ini:
 
-### 6.4 Pembayar boleh menyunting daftar barang
+- **Tombol hapus** bekerja dengan mengirim ulang seluruh daftar tanpa baris itu lewat `PUT`. Tidak ada endpoint hapus per baris.
+- **`difference`** adalah selisih antara jumlah seluruh baris dan nominal transaksi. Tampilkan selisih ini supaya pengguna tahu apa yang belum cocok.
+- Nilai `difference` **harus 0** sebelum transaksi bisa dikirim. Pembayar boleh menambah baris atau mengubah nominal transaksi sampai keduanya sinkron.
 
-`PUT .../receipt/items` menyimpan daftar barang versi pembayar, dan hanya selama transaksi masih `DRAFT`. Bacaan AI tidak ditimpa; tersimpan sebagai versi terpisah.
+### 3.9 Pembagian dan kirim
 
-`GET .../receipt/items` mengembalikan `{ source, version, savedAt, items, itemsTotal, amount, difference }`. `source` bernilai `PAYER` atau `AI`. `difference` adalah selisih antara jumlah baris dan nominal transaksi, dan nilainya **harus 0** sebelum transaksi dikirim; tampilkan selisih itu di layar supaya pengguna tahu apa yang belum cocok. Tombol hapus di daftar nota bekerja dengan mengirim ulang daftar tanpa baris itu, bukan dengan endpoint hapus tersendiri.
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Ubah draf | `PATCH T` | mengubah nominal membatalkan verifikasi struk |
+| Hapus draf | `DELETE T` | |
+| Kirim | `POST T/submit` | hasilnya `ACTIVE` atau `PENDING_APPROVAL` |
 
-## 7. Yang ada di dokumen rancangan tapi belum dibuat
+Mode pembagian yang dipakai ada dua: `EQUAL_ALL` membagi rata ke semua anggota, dan `CUSTOM` membawa daftar `participants` berisi bagian rupiah tiap orang. Jumlah seluruh bagian harus sama persis dengan nominal transaksi.
 
-Jangan dikerjakan sekarang. Masing-masing sudah saya periksa di kode.
+Status transaksi yang mungkin muncul, semuanya huruf besar: `DRAFT`, `PENDING_APPROVAL`, `ACTIVE`, `REJECTED`, `EXPIRED`, `WITHDRAWN`, `TAKEN_DOWN`.
 
-| Hal | Bukti bahwa belum ada |
+### 3.10 Riwayat struk
+
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Daftar transaksi per bulan | `GET G/transactions?month=2026-12` | |
+| Detail satu transaksi | `GET T` | memuat `receipt` dan daftar peserta |
+| **Foto struknya** | `GET T/receipt` | byte gambar, lihat 1.6 |
+
+Foto struk tetap tersimpan setelah transaksi selesai, jadi layar riwayat bisa menampilkannya kapan saja.
+
+### 3.11 Persetujuan
+
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Daftar persetujuan | `GET G/approvals?status=OPEN` | |
+| Detail | `GET G/approvals/:approvalId` | |
+| Beri suara | `POST G/approvals/:approvalId/votes` | body `vote` bernilai `APPROVE` atau `REJECT` |
+
+Tombol setuju dan tolak ditampilkan berdasarkan flag `canVote` dan `myVote` dari server, bukan diturunkan sendiri dari peran pengguna.
+
+### 3.12 Saldo dan utang
+
+| Aksi | Endpoint |
 |---|---|
-| Socket.IO dan semua event real-time | `socket.io` bukan dependensi backend, tidak ada di `src/` |
-| Mode ITEMIZED dan EQUAL_SUBSET | `MODE_DIDUKUNG` hanya `EQUAL_ALL` dan `CUSTOM` |
-| Chat grup | tidak ada router, tidak ada tabel |
-| Dana kelompok | tidak ada router |
-| Pengingat utang | tidak ada endpoint |
-| Revisi, tarik pengajuan, takedown sebagai endpoint sendiri | tidak ada; pembatalan transaksi sekarang lewat komplain yang diterima admin |
-| `GET /me/history` | tidak ada |
-| `GET .../extraction` | tidak ada; diganti field `receipt` |
-| Email produksi | 503 selama `SMTP_URL` kosong |
-| `refreshMode: "COOKIE"` | server hanya mengirim `NONE` atau `BODY` |
+| Saldo semua anggota | `GET G/balances` |
+| Rincian satu anggota | `GET G/balances/:userId` |
+| Utang dan piutang saya | `GET G/debts` |
 
-Karena Socket.IO belum ada, layar yang perlu terbarui sendiri harus mengambil ulang data lewat REST: saat layar dibuka, dan setelah setiap aksi tulis. Folder `src/features/chat` di frontend juga perlu ditinjau, karena rapat memutuskan detail grup berbentuk umpan notifikasi, bukan chat.
+Bentuk dan aturan tampilannya ada di 5.1. Bagian ini yang paling berbeda dari data karangan, jadi baca dulu sebelum membuat layarnya.
 
-## 8. Tipe mock sekarang dibanding respons sungguhan
+### 3.13 Pelunasan
 
-| Tipe di `src/types/index.ts` | Yang perlu berubah |
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Ajukan pelunasan | `POST G/payments` | multipart bila menyertakan bukti transfer |
+| Daftar pelunasan | `GET G/payments` | |
+| Detail | `GET G/payments/:paymentId` | |
+| Lihat bukti | `GET G/payments/:paymentId/proof` | gambar, lihat 1.6 |
+| Konfirmasi uang sudah masuk | `POST G/payments/:paymentId/confirm` | yang menekan adalah penerima |
+| Tolak | `POST G/payments/:paymentId/reject` | |
+| Batalkan pengajuan | `POST G/payments/:paymentId/cancel` | yang menekan adalah pembayar |
+
+Status pelunasan: `PENDING`, `CONFIRMED`, `REJECTED`, `CANCELLED`.
+
+Bagian "user telah membayar ke anda" di profil diisi dari `GET G/payments` yang berstatus `PENDING` dengan penerima pengguna itu sendiri, dan angka ringkasnya ada di `incomingPayments` pada `GET G/tasks`.
+
+### 3.14 Komplain
+
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Ajukan komplain atas transaksi | `POST T/complaints` | body `message`, 5 sampai 500 karakter |
+| Daftar komplain | `GET G/complaints?status=OPEN` | |
+| Detail | `GET G/complaints/:complaintId` | |
+| Putusan admin | `POST G/complaints/:complaintId/decision` | hanya admin |
+
+Status komplain: `OPEN`, `ACCEPTED`, `REJECTED`.
+
+Bila admin menerima komplain, backend membatalkan transaksinya: statusnya menjadi `TAKEN_DOWN` dan seluruh tanggungan anggota dibalik otomatis. Jadi layar putusan admin cukup dua tombol, terima dan tolak, ditambah kolom alasan yang wajib diisi saat menerima. Transaksi penggantinya dibuat baru seperti biasa.
+
+Satu hal yang masih perlu diputuskan kelompok: apakah admin boleh menyunting langsung transaksi yang sudah berjalan, bukan membatalkannya. Sekarang backend hanya mendukung pembatalan, jadi jangan dulu membuat layar sunting untuk admin sampai ada keputusan.
+
+### 3.15 Notifikasi
+
+| Aksi | Endpoint |
 |---|---|
-| `Group.id: number` | string |
+| Daftar | `GET /api/notifications?limit=20` |
+| Jumlah belum dibaca | `GET /api/notifications/unread-count` |
+| Tandai satu dibaca | `POST /api/notifications/:notificationId/read` |
+| Tandai semua dibaca | `POST /api/notifications/read-all` |
+
+Dua belas jenis notifikasi yang dikirim backend, dan ini yang mengisi umpan di halaman detail grup:
+
+`APPROVAL_REQUEST`, `APPROVAL_DECIDED`, `TRANSACTION_ACTIVE`, `TRANSACTION_TAKEN_DOWN`, `PAYMENT_REQUEST`, `PAYMENT_DECIDED`, `COMPLAINT_FILED`, `COMPLAINT_DECIDED`, `MEMBER_JOINED`, `MEMBER_LEFT`, `MEMBERSHIP_CHANGED`, `GROUP_UPDATED`.
+
+Abaikan jenis yang belum dikenali klien, jangan sampai menimbulkan error, supaya penambahan jenis baru di backend tidak merusak aplikasi yang sudah jalan.
+
+## 4. Bentuk body endpoint tulis
+
+Semua dibaca langsung dari validator di `src/validators/`, jadi sudah pasti.
+
+**Gabung grup** — `POST /api/groups/join`
+
+```json
+{ "code": "ABC123" }
+```
+
+**Tambah metode pembayaran** — `POST /api/me/payment-methods`
+
+```json
+{ "kind": "BANK", "provider": "BCA", "accountNo": "1234567890", "accountName": "Nama Pemilik" }
+```
+
+Untuk `CASH`, kirim **hanya** `{ "kind": "CASH" }`; field lain ditolak. `accountNo` harus angka semua.
+
+**Buat transaksi** — `POST G/transactions`
+
+```json
+{ "description": "Belanja bulanan", "amount": 100000, "mode": "EQUAL_ALL" }
+```
+
+Mode `CUSTOM` wajib membawa `participants`, dan jumlah seluruh `amount` di dalamnya harus sama persis dengan `amount` transaksi:
+
+```json
+{ "description": "Makan malam", "amount": 50000, "mode": "CUSTOM",
+  "participants": [ { "userId": 1, "amount": 30000 }, { "userId": 2, "amount": 20000 } ] }
+```
+
+Untuk mode `EQUAL_ALL`, mengirim `participants` justru ditolak.
+
+**Unggah struk** — `POST T/receipt`
+
+Multipart dengan field bernama `receipt`, satu berkas, maksimal 5 MB.
+
+**Simpan daftar barang** — `PUT T/receipt/items`
+
+```json
+{ "items": [
+  { "name": "Beras 5kg", "qty": 1, "unitPrice": 65000, "subtotal": 65000 },
+  { "name": "Minyak goreng 2L", "qty": 1, "unitPrice": 35000, "subtotal": 35000 }
+] }
+```
+
+**Beri suara persetujuan** — `POST G/approvals/:approvalId/votes`
+
+```json
+{ "vote": "APPROVE" }
+```
+
+**Ajukan pelunasan** — `POST G/payments`
+
+```json
+{ "receiverId": 1, "amount": 20000, "methodType": "BANK", "methodId": 3, "note": "transfer BCA" }
+```
+
+Untuk `methodType` bernilai `CASH`, `methodId` tidak dikirim. Untuk `BANK` dan `EWALLET`, `methodId` wajib dan harus metode aktif **milik penerima**, diambil dari `GET G/members/:userId/payment-methods`. Bukti transfer dikirim sebagai bagian multipart.
+
+**Tolak pelunasan** — `POST G/payments/:paymentId/reject`
+
+```json
+{ "reason": "Uang belum masuk" }
+```
+
+**Ajukan komplain** — `POST T/complaints`
+
+```json
+{ "message": "Nominalnya tidak sesuai struk" }
+```
+
+**Putusan komplain** — `POST G/complaints/:complaintId/decision`
+
+```json
+{ "decision": "ACCEPTED", "reason": "Struk tidak cocok dengan nominal" }
+```
+
+`reason` wajib diisi saat `ACCEPTED`, maksimal 500 karakter.
+
+## 5. Dua aturan yang mengubah tampilan
+
+### 5.1 Utang bersifat privat
+
+Kesepakatan kelompok: siapa berutang ke siapa hanya diketahui orang yang bersangkutan. Anggota lain hanya melihat total plus-minus uangnya.
+
+Pada `GET G/balances`, untuk anggota lain `owes` dan `owed` bernilai `null` dan hanya `balance` yang terisi. Untuk diri sendiri ketiganya terisi. Pada rincian, `counterparties` bernilai `null` untuk orang lain.
+
+`GET G/debts` berbentuk:
+
+```json
+{ "data": {
+  "members": [ ... ],
+  "myDebts": [ { "to": { "id": 2, "name": "Qiqi" }, "amount": 25000 } ],
+  "myReceivables": [ { "from": { "id": 3, "name": "Bintang" }, "amount": 40000 } ],
+  "myBalance": 15000
+} }
+```
+
+Aturan tampilannya: **jangan pernah menampilkan `null` sebagai `0`.** `null` berarti tidak boleh tahu, `0` berarti lunas. Dua hal itu berbeda dan tidak boleh tertukar di layar.
+
+### 5.2 Wajib punya metode transfer sebelum gabung grup
+
+Kesepakatan kelompok: pengguna harus sudah mengisi metode pembayaran yang bisa ditransfer beserta nomor rekeningnya sebelum bisa bergabung.
+
+`POST /api/groups/join` menolak dengan 409 dan `code` bernilai `transfer-method-required` bila pengguna belum punya metode aktif berjenis `BANK` atau `EWALLET`. Metode `CASH` saja tidak cukup.
+
+Yang perlu dibuat di layar: sebelum kolom kode grup bisa dikirim, periksa `GET /api/me/payment-methods`. Bila belum ada metode transfer, arahkan ke layar tambah metode pembayaran dulu. Tampilkan sebagai langkah yang memang harus dilalui, bukan sebagai pesan error.
+
+Aturan yang sama berlaku terbalik: `DELETE /api/me/payment-methods/:methodId` menolak dengan 409 yang sama bila itu metode transfer terakhir dan pengguna masih anggota aktif suatu grup.
+
+## 6. Tipe sekarang dibanding respons sungguhan
+
+| Tipe di `src/types/index.ts` | Yang perlu disesuaikan |
+|---|---|
+| semua field `id: number` | sudah benar |
+| `GroupRole` | sudah benar: `OWNER`, `ADMIN`, `MEMBER` |
 | `Group.members: string` | tidak ada padanannya; pakai panjang `memberList` |
-| `Transaction.id: number` | string |
-| `Transaction.status: string` | enum huruf besar, lihat 5.5 |
-| `TransactionItem.id: number` | string |
+| `Transaction.status: string` | enum huruf besar, lihat 3.9 |
 | `TransactionItem.quantity: string` | `qty: number` |
 | `TransactionItem.price: number` | `unitPrice` dan `subtotal`, keduanya bilangan bulat |
-| `TransactionComplaint.status: "pending" \| "accepted" \| "rejected"` | `"OPEN" \| "ACCEPTED" \| "REJECTED"` |
-| `ReceiptSubmission.status: "pending" \| ...` | status transaksi, lihat 5.5 |
-| `ReceiptSubmission.imageUrl: string \| null` | tidak ada URL; ambil byte dari `GET .../receipt`, lihat 3.5 |
-| `PaymentSubmission.status: "pending" \| "confirmed" \| "rejected"` | `"PENDING" \| "CONFIRMED" \| "REJECTED" \| "CANCELLED"` |
-| `PaymentRecipient.account` | nomor rekening tersimpan terenkripsi dan dikembalikan tersamar |
-| `GroupRole` | sudah benar: `OWNER`, `ADMIN`, `MEMBER` |
+| `TransactionComplaint.status` huruf kecil | `OPEN`, `ACCEPTED`, `REJECTED` |
+| `ReceiptSubmission.status` huruf kecil | status transaksi, lihat 3.9 |
+| `ReceiptSubmission.imageUrl` | tidak ada URL; ambil byte dari `GET T/receipt`, lihat 1.6 |
+| `PaymentSubmission.status` huruf kecil | `PENDING`, `CONFIRMED`, `REJECTED`, `CANCELLED` |
+| `PaymentRecipient.account` | dikembalikan tersamar, bukan nomor penuh |
 
-## 9. Urutan kerja yang saya sarankan
+## 7. Urutan kerja yang disarankan
 
-1. Satu modul klien API: alamat dasar, header `Authorization`, `Idempotency-Key`, pembacaan bungkus `{ data }`, dan penguraian `problem+json` jadi pesan yang bisa ditampilkan. Satu berkas, tanpa menyentuh layar.
-2. Tipe TypeScript yang mengikuti bagian 5 dan 8, menggantikan `src/types/index.ts`. Nama field dan nilai enum harus sama persis.
-3. Login dan daftar akun. Ini membuktikan modul nomor 1 benar dengan permintaan paling sederhana.
-4. Metode pembayaran, lalu buat dan gabung grup. Urutannya begitu karena aturan 6.2.
-5. Transaksi: buat DRAFT, unggah struk, verifikasi, sunting barang, kirim.
+1. Satu modul klien API: alamat dasar, header `Authorization`, `Idempotency-Key`, pembacaan bungkus `{ data }`, dan penguraian `problem+json` menjadi pesan yang bisa ditampilkan. Satu berkas, belum menyentuh layar.
+2. Tipe TypeScript mengikuti bagian 3 dan 6, menggantikan `src/types/index.ts`. Nama field dan nilai enum harus sama persis.
+3. Daftar akun dan masuk. Ini membuktikan modul nomor 1 benar dengan permintaan paling sederhana.
+4. Metode pembayaran, lalu buat dan gabung grup. Urutannya begitu karena aturan 5.2.
+5. Transaksi: buat draf, unggah struk, verifikasi, sunting daftar nota, kirim.
 6. Saldo dan pelunasan.
 7. Persetujuan, notifikasi, komplain.
 
-Satu saran teknis: biarkan `src/data/mockData.ts` tetap ada selama nomor 1 sampai 3 dikerjakan, lalu ganti sumber data layar satu per satu. Jangan mencabut semua data karangan sekaligus, karena itu membuat seluruh aplikasi rusak bersamaan dan sulit dilacak.
+Saran teknis: biarkan `src/data/mockData.ts` tetap ada selama nomor 1 sampai 3 dikerjakan, lalu ganti sumber data layar satu per satu. Mencabut semua data karangan sekaligus membuat seluruh aplikasi rusak bersamaan dan sulit dilacak.
 
-## 10. Alat bantu
+## 8. Alat bantu
 
-`docs/postman/PatunganKu.postman_collection.json` berisi request siap pakai. Jalankan backend lalu kirim satu per satu untuk melihat bentuk respons sungguhan sebelum menulis tipenya. Ini cara tercepat memastikan dokumen ini dan kode benar-benar sama.
+`docs/postman/PatunganKu.postman_collection.json` berisi 70 request siap pakai dalam 12 folder, urutannya mengikuti alur di bagian 3. Jalankan backend lalu kirim satu per satu untuk melihat bentuk respons sungguhan sebelum menulis tipenya. Ini cara tercepat memastikan dokumen ini dan kode benar-benar sama.
