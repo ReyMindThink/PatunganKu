@@ -173,11 +173,14 @@ Field `receipt` selalu berisi bacaan AI yang asli, walaupun pembayar sudah menyu
 
 `GET T/receipt/items` mengembalikan `{ source, version, savedAt, items, itemsTotal, amount, difference }`. `source` bernilai `PAYER` bila pembayar sudah menyunting, atau `AI` bila masih bacaan asli.
 
-Tiga hal yang menentukan layar ini:
+Empat hal yang menentukan layar ini:
 
 - **Tombol hapus** bekerja dengan mengirim ulang seluruh daftar tanpa baris itu lewat `PUT`. Tidak ada endpoint hapus per baris.
-- **`difference`** adalah selisih antara jumlah seluruh baris dan nominal transaksi. Tampilkan selisih ini supaya pengguna tahu apa yang belum cocok.
-- Nilai `difference` **harus 0** sebelum transaksi bisa dikirim. Pembayar boleh menambah baris atau mengubah nominal transaksi sampai keduanya sinkron.
+- **`difference`** adalah selisih antara nominal transaksi dan jumlah seluruh baris, yaitu `amount - itemsTotal`.
+- Selisih itu **tidak menghalangi pengiriman transaksi**, dan pada struk sungguhan nilainya memang jarang nol. Dari empat struk asli yang kami uji, **keempatnya** punya baris di luar daftar barang: pajak PB1, diskon menu, dan pembulatan. Jadi tampilkan selisihnya sebagai keterangan, misalnya "pajak, diskon, dan pembulatan", bukan sebagai kesalahan yang harus diperbaiki pengguna lebih dulu.
+- Nominal yang dipakai membagi tagihan selalu `amount`, bukan jumlah baris. Daftar barang sifatnya keterangan, bukan dasar perhitungan.
+
+Satu batasan yang perlu diketahui saat merancang layarnya: subtotal sebuah baris tidak boleh negatif, jadi diskon tidak bisa dimasukkan sebagai baris tersendiri.
 
 ### 3.9 Pembagian dan kirim
 
