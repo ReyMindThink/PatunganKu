@@ -44,7 +44,9 @@ Daftar yang bisa panjang memakai kursor dan membawa `page`:
 
 **3.2 Error.** Format `application/problem+json`. Logika klien memakai `code`, teks untuk pengguna memakai `detail`. Validasi gagal (`code: "validation-failed"`) membawa `errors` berisi `{ field, message }`. Bentuk `{ error, message }` tidak dipakai.
 
-**3.3 Id selalu string.** Ini perbedaan terbesar dengan tipe mock yang ada sekarang. `Group.id`, `Transaction.id`, `TransactionItem.id`, dan semua id lain bertipe string buram. Jangan melakukan aritmetika, pengurutan numerik, atau `id + 1` padanya.
+**3.3 Id adalah bilangan bulat.** Semua id di basis data bertipe `Int @id @default(autoincrement())`, jadi di JSON id dikirim sebagai angka, bukan string. Tipe `id: number` yang sudah dipakai di `src/types/index.ts` sudah benar dan tidak perlu diubah.
+
+Dua hal yang perlu diperhatikan. Pertama, `userId` di dalam body JSON juga angka, sedangkan id di jalur URL ditulis sebagai angka dalam bentuk teks seperti biasa. Kedua, walaupun id-nya angka berurutan, jangan menurunkan makna apa pun darinya: jangan mengurutkan dengan `id`, jangan menebak id berikutnya, jangan menampilkan id ke pengguna. `cursor` pada pagination memang string buram, dan itu memang tidak boleh ditafsirkan isinya.
 
 **3.4 Uang selalu bilangan bulat rupiah.** Tidak ada pecahan. Pemisah ribuan diformat di klien. Angka saldo selalu diambil dari server, tidak dihitung sendiri di klien.
 
@@ -208,6 +210,83 @@ Endpoint `GET .../extraction` yang tertulis di dokumen rancangan **tidak ada**. 
 | POST | `/api/notifications/read-all` |
 | POST | `/api/notifications/:notificationId/read` |
 
+### 5.12 Bentuk body untuk endpoint tulis utama
+
+Semua di bawah ini dibaca langsung dari validator zod di `src/validators/`, jadi sudah pasti.
+
+**Gabung grup** — `POST /api/groups/join`
+
+```json
+{ "code": "ABC123" }
+```
+
+Kode dijadikan huruf besar oleh server, maksimal 20 karakter.
+
+**Tambah metode pembayaran** — `POST /api/me/payment-methods`
+
+```json
+{ "kind": "BANK", "provider": "BCA", "accountNo": "1234567890", "accountName": "Nama Pemilik" }
+```
+
+`kind` bernilai `BANK`, `EWALLET`, atau `CASH`. Untuk `CASH`, kirim **hanya** `{ "kind": "CASH" }`; field lain ditolak. `accountNo` harus angka semua. Ingat bahwa `CASH` saja tidak cukup untuk bisa gabung grup (lihat 6.2).
+
+**Buat transaksi** — `POST /api/groups/:groupId/transactions`
+
+```json
+{ "description": "Belanja bulanan", "amount": 100000, "mode": "EQUAL_ALL" }
+```
+
+Mode `CUSTOM` wajib membawa `participants`, dan jumlah seluruh `amount` di dalamnya harus sama persis dengan `amount` transaksi:
+
+```json
+{ "description": "Makan malam", "amount": 50000, "mode": "CUSTOM",
+  "participants": [ { "userId": 1, "amount": 30000 }, { "userId": 2, "amount": 20000 } ] }
+```
+
+Untuk mode selain `CUSTOM`, mengirim `participants` justru ditolak. Perhatikan namanya `participants` berisi objek, bukan `participantIds` berisi angka.
+
+**Unggah struk** — `POST .../receipt`
+
+Multipart dengan field bernama **`receipt`**, satu berkas, maksimal 5 MB.
+
+**Ajukan komplain** — `POST .../transactions/:transactionId/complaints`
+
+```json
+{ "message": "Nominalnya tidak sesuai struk" }
+```
+
+Panjang 5 sampai 500 karakter.
+
+**Putuskan komplain** — `POST .../complaints/:complaintId/decision`
+
+```json
+{ "decision": "ACCEPTED", "reason": "Struk tidak cocok dengan nominal" }
+```
+
+`decision` bernilai `ACCEPTED` atau `REJECTED`. `reason` wajib diisi saat `ACCEPTED`, maksimal 500 karakter.
+
+**Beri suara persetujuan** — `POST .../approvals/:approvalId/votes`
+
+```json
+{ "vote": "APPROVE" }
+```
+
+Hanya `APPROVE` atau `REJECT`, dan tidak boleh ada field lain.
+
+**Ajukan pelunasan** — `POST /api/groups/:groupId/payments`
+
+```json
+{ "receiverId": 1, "amount": 20000, "methodType": "BANK", "methodId": 3, "note": "transfer BCA" }
+```
+
+Untuk `methodType` bernilai `CASH`, `methodId` tidak dikirim. Untuk `BANK` dan `EWALLET`, `methodId` wajib dan harus metode aktif **milik penerima** — ambil dari `GET /api/groups/:groupId/members/:userId/payment-methods`. Berkas bukti dikirim sebagai bagian multipart, bukan field teks.
+
+**Tolak pelunasan** — `POST .../payments/:paymentId/reject`
+
+```json
+{ "reason": "Uang belum masuk" }
+```
+
 ## 6. Empat perubahan yang mematahkan tipe lama
 
 ### 6.1 Utang jadi privat
@@ -274,11 +353,8 @@ Karena Socket.IO belum ada, layar yang perlu terbarui sendiri harus mengambil ul
 
 | Tipe di `src/types/index.ts` | Yang perlu berubah |
 |---|---|
-| `Group.id: number` | string |
 | `Group.members: string` | tidak ada padanannya; pakai panjang `memberList` |
-| `Transaction.id: number` | string |
 | `Transaction.status: string` | enum huruf besar, lihat 5.5 |
-| `TransactionItem.id: number` | string |
 | `TransactionItem.quantity: string` | `qty: number` |
 | `TransactionItem.price: number` | `unitPrice` dan `subtotal`, keduanya bilangan bulat |
 | `TransactionComplaint.status: "pending" \| "accepted" \| "rejected"` | `"OPEN" \| "ACCEPTED" \| "REJECTED"` |
@@ -287,6 +363,7 @@ Karena Socket.IO belum ada, layar yang perlu terbarui sendiri harus mengambil ul
 | `PaymentSubmission.status: "pending" \| "confirmed" \| "rejected"` | `"PENDING" \| "CONFIRMED" \| "REJECTED" \| "CANCELLED"` |
 | `PaymentRecipient.account` | nomor rekening tersimpan terenkripsi dan dikembalikan tersamar |
 | `GroupRole` | sudah benar: `OWNER`, `ADMIN`, `MEMBER` |
+| semua field `id: number` | sudah benar, id memang bilangan bulat |
 
 ## 9. Urutan kerja yang saya sarankan
 
