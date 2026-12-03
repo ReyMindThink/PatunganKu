@@ -84,3 +84,11 @@ export type GroupDebts = {
   myReceivables: { from: UserRef; amount: number }[];
   myBalance: number;
 };
+export type PaymentMethod = {
+  id: number;
+  kind: PaymentMethodKind;
+  provider: string | null;
+  accountName: string | null;
+  accountNo: string | null;
+  isActive: boolean;
+};
