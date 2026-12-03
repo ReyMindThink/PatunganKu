@@ -85,6 +85,7 @@ function toComplaint(groupId: number, c: ApiComplaint): TransactionComplaint {
     decisionNote: c.decisionNote,
     status: COMPLAINT_STATUS[c.status] ?? "rejected",
     resolvedBy: c.decidedBy?.name,
+    createdAt: c.createdAt,
   };
 }
 
@@ -114,6 +115,7 @@ async function toPayment(groupId: number, p: ApiPayment, meId: number, blobUrls:
     senderId: p.sender.id,
     receiverId: p.receiver.id,
     rejectReason: p.rejectReason,
+    createdAt: p.createdAt ?? undefined,
     imageUrl,
     status: PAYMENT_STATUS[p.status] ?? "rejected",
   };
@@ -151,6 +153,7 @@ async function toReceipt(groupId: number, a: ApiApproval, blobUrls: string[]): P
     imageUrl,
     submittedBy: a.requestedBy.name,
     verificationFailed,
+    createdAt: a.createdAt,
     status,
   };
 }
