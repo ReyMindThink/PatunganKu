@@ -72,7 +72,7 @@ type Options = {
 
 async function raw(path: string, opts: Options = {}, retry = true): Promise<Response> {
   const { method = "GET", body, query, idempotencyKey, auth = true } = opts;
-  const url = new URL(`${BASE_URL}/api${path}`);
+  const url = new URL(`${BASE_URL}/api${path}`, window.location.origin); // VITE_API_URL kosong = satu alamat dengan web
   for (const [k, v] of Object.entries(query ?? {})) {
     if (v !== undefined) url.searchParams.set(k, String(v));
   }

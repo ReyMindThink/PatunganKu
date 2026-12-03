@@ -3,5 +3,16 @@
 	request_body {
 		max_size 8MB
 	}
-	reverse_proxy backend:4000
+
+	# API ke backend (tidak terbuka ke luar selain lewat sini).
+	handle /api/* {
+		reverse_proxy backend:4000
+	}
+
+	# Web: berkas statis hasil build, dan semua alamat lain kembali ke index.html.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
 }

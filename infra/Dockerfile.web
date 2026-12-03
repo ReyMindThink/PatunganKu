@@ -1,0 +1,14 @@
+# Caddy + hasil build frontend. Dibangun dari root repo:
+#   docker build -f infra/Dockerfile.web .
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+COPY apps/frontend/package.json ./
+# Tanpa lockfile: pnpm-lock.yaml tidak dipakai npm; --legacy-peer-deps dibutuhkan paket peer.
+RUN npm install --legacy-peer-deps --no-audit --no-fund
+COPY apps/frontend/ ./
+# Kosong = frontend memanggil /api di alamat yang sama dengan halaman (tanpa CORS).
+ENV VITE_API_URL=""
+RUN npm run build
+
+FROM caddy:2-alpine
+COPY --from=build /app/dist /srv
