@@ -23,15 +23,14 @@ export default function GroupFormPage({
   const intentKey = useRef(crypto.randomUUID()); // satu niat = satu kunci
 
   useEffect(() => {
-    if (!isJoin) return;
     let cancelled = false;
     listPaymentMethods()
       .then((list) => {
         if (cancelled) return;
-        const hasTransfer = list.some(
-          (m) => m.isActive && (m.kind === "BANK" || m.kind === "EWALLET"),
-        );
-        setNeedsMethod(!hasTransfer);
+        // Bergabung dan membuat grup sama-sama cukup dengan satu metode aktif apa pun
+        // (bank, e-wallet, atau tunai), supaya anggota tahu cara membayar ke kamu.
+        const ok = list.some((m) => m.isActive);
+        setNeedsMethod(!ok);
       })
       .catch(() => {});
     return () => {
@@ -49,13 +48,14 @@ export default function GroupFormPage({
       />
 
       <section className="group-form-wrap">
-        {isJoin && needsMethod ? (
+        {needsMethod ? (
           <div className="group-form-card">
             <span className="form-kicker">Langkah wajib</span>
             <h1>Tambahkan metode pembayaran dulu</h1>
             <p>
-              Sebelum bergabung, isi rekening bank atau e-wallet supaya anggota lain bisa mentransfer
-              ke kamu.
+              {isJoin
+                ? "Sebelum bergabung, pilih minimal satu metode pembayaran (bank, e-wallet, atau tunai) supaya anggota lain tahu cara membayar ke kamu."
+                : "Sebelum membuat grup, pilih minimal satu metode pembayaran (bank, e-wallet, atau tunai) supaya anggota tahu cara membayar ke kamu."}
             </p>
             <button className="primary-button" type="button" onClick={onNeedMethod}>
               Tambah metode pembayaran
@@ -78,7 +78,7 @@ export default function GroupFormPage({
               try {
                 await onSave(value, intentKey.current);
               } catch (err) {
-                if (err instanceof ApiError && err.code === "transfer-method-required") {
+                if (err instanceof ApiError && err.code === "payment-method-required") {
                   setNeedsMethod(true);
                 } else {
                   setError(

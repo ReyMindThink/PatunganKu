@@ -127,19 +127,17 @@ async function toReceipt(groupId: number, a: ApiApproval, blobUrls: string[]): P
   let splits: ReceiptSubmission["splits"] = [];
   let imageUrl: string | null = null;
   let verificationFailed = a.subject.receiptStatus !== "VERIFIED";
-  if (a.status === "OPEN") {
-    const [detail, image] = await Promise.allSettled([
-      getTransaction(groupId, a.subject.transactionId),
-      receiptImageUrl(groupId, a.subject.transactionId),
-    ]);
-    if (detail.status === "fulfilled") {
-      splits = toTransaction(detail.value).splits;
-      verificationFailed = detail.value.receiptStatus !== "VERIFIED";
-    }
-    if (image.status === "fulfilled") {
-      imageUrl = image.value;
-      blobUrls.push(image.value);
-    }
+  const [detail, image] = await Promise.allSettled([
+    a.status === "OPEN" ? getTransaction(groupId, a.subject.transactionId) : Promise.reject(new Error("tidak perlu")),
+    receiptImageUrl(groupId, a.subject.transactionId),
+  ]);
+  if (detail.status === "fulfilled") {
+    splits = toTransaction(detail.value).splits;
+    verificationFailed = detail.value.receiptStatus !== "VERIFIED";
+  }
+  if (image.status === "fulfilled") {
+    imageUrl = image.value;
+    blobUrls.push(image.value);
   }
   return {
     id: a.id,

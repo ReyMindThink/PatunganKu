@@ -284,9 +284,9 @@ describe("metodeBayar.nonaktifkan", () => {
     const { layanan, baris, audit, log } = buat([bank(1, 7, "111111"), tunai(2, 7)]);
     assert.equal(await layanan.nonaktifkan(7, 1), undefined);
     assert.deepEqual(baris().map((m) => m.isActive), [false, true]);
-    assert.deepEqual(log.map((l) => l[0]), ["findFirst", "updateMany", "count", "groupMember.count", "updateMany", "audit"]);
+    assert.deepEqual(log.map((l) => l[0]), ["findFirst", "updateMany", "updateMany", "audit"]);
     assert.deepEqual(log[1], ["updateMany", { userId: 7, isActive: true }, { isActive: true }]);
-    assert.deepEqual(log[4], ["updateMany", { id: 1, userId: 7, isActive: true }, { isActive: false }]);
+    assert.deepEqual(log[2], ["updateMany", { id: 1, userId: 7, isActive: true }, { isActive: false }]);
     assert.equal(audit().length, 1);
     assert.equal(audit()[0].action, "PAYMENT_METHOD_DEACTIVATE");
     assert.equal(audit()[0].entityId, 1);
@@ -296,12 +296,12 @@ describe("metodeBayar.nonaktifkan", () => {
     assert.equal(audit()[0].oldValue, null);
   });
 
-  it("K56: anggota grup aktif tidak boleh menyisakan nol metode penerima transfer", async () => {
+  it("K56: anggota grup boleh menonaktifkan bank selama masih ada metode aktif lain, misalnya tunai", async () => {
     const d = buat([bank(1, 7, "111111"), tunai(2, 7)]);
     d.db.aturGrupAktif(1);
-    await galat(d.layanan.nonaktifkan(7, 1), 409, "transfer-method-required");
-    assert.deepEqual(d.baris().map((m) => m.isActive), [true, true]);
-    assert.equal(d.audit().length, 0);
+    assert.equal(await d.layanan.nonaktifkan(7, 1), undefined);
+    assert.deepEqual(d.baris().map((m) => m.isActive), [false, true]);
+    assert.equal(d.audit().length, 1);
   });
 
   it("K56: masih ada metode transfer lain, jadi anggota grup tetap boleh menonaktifkan", async () => {

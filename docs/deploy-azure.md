@@ -108,7 +108,7 @@ alert di Cost Management. Nama sumber daya di bawah adalah usulan.
 az login
 az account set --subscription "<ID_SUBSCRIPTION>"
 RG=rg-patunganku
-LOC=southeastasia
+LOC=eastasia
 az group create --name $RG --location $LOC          # bila grup belum dibuat pemilik
 
 # Jaringan (bagian 2 dan 3)
@@ -134,8 +134,8 @@ az network vnet subnet update -g $RG --vnet-name vnet-patunganku -n snet-app \
 # IP publik statis (SKU Standard; SKU Basic sudah dihentikan Azure [D]) dan VM
 az network public-ip create -g $RG -n pip-patunganku --sku Standard \
   --allocation-method Static --dns-name "<LABEL_UNIK>"
-az vm create -g $RG -n vm-patunganku --image Ubuntu2404 --size Standard_B2s \
-  --admin-username azureuser --ssh-key-values ~/.ssh/id_ed25519.pub \
+az vm create -g $RG -n vm-patunganku --image Ubuntu2404 --size Standard_B2s_v2 \
+  --os-disk-size-gb 64 --storage-sku StandardSSD_LRS --admin-username azureuser --ssh-key-values ~/.ssh/id_ed25519.pub \
   --vnet-name vnet-patunganku --subnet snet-app --public-ip-address pip-patunganku \
   --nsg ""
 
@@ -217,7 +217,7 @@ laporan jaringan dan awan.
 
 ## 9. Belum diketahui atau belum diputuskan
 
-- Region, ukuran VM, dan apakah tawaran gratis Azure SQL tersedia di subscription yang dipakai [?]. Layanan AI memakai sekitar 0,5 GiB RAM, jadi Standard_B2s (4 GiB) cukup [D].
+- Region, ukuran VM, dan apakah tawaran gratis Azure SQL tersedia di subscription yang dipakai [?]. Layanan AI memakai sekitar 0,5 GiB RAM, jadi Standard_B2s_v2 (8 GiB) cukup [D].
 - Apakah subscription pribadi memenuhi syarat IaaS mata kuliah: tanyakan ke asprak [?].
 - Nama domain (label DNS bawaan Azure sudah cukup untuk sertifikat Let's Encrypt) [?].
 - Hosting frontend: diputuskan disajikan Caddy dari VM yang sama (infra/Dockerfile.web), dengan VITE_API_URL kosong supaya memanggil /api di alamat yang sama [D, belum dibangun di VM].

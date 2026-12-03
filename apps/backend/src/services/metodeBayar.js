@@ -94,16 +94,6 @@ export function buatLayananMetodeBayar({ db, enkripsi, ledger }) {
       if (lama.isActive === false) return;
       const aktif = await kunciDanHitung(tx, userId);
       if (aktif <= 1) throw new HttpError(409, "last-payment-method", "Metode aktif terakhir tidak dapat dinonaktifkan.");
-      // K56: selama masih menjadi anggota aktif sebuah grup, minimal satu metode penerima transfer
-      // harus tersisa. Baris aktif sudah terkunci di atas, jadi hitungan ini tidak bisa dilampaui.
-      if (METODE_BAYAR.KIND_TRANSFER.includes(lama.kind)) {
-        const sisa = await tx.paymentMethod.count({
-          where: { userId, isActive: true, kind: { in: METODE_BAYAR.KIND_TRANSFER }, id: { not: methodId } },
-        });
-        if (sisa === 0 && (await tx.groupMember.count({ where: { userId, status: "ACTIVE" } })) > 0) {
-          throw new HttpError(409, "transfer-method-required", "Anda masih anggota grup: sisakan minimal satu metode yang bisa menerima transfer.");
-        }
-      }
       const klaim = await tx.paymentMethod.updateMany({ where: { id: methodId, userId, isActive: true }, data: { isActive: false } });
       if (klaim.count === 0) return;
       await catatAudit(tx, {

@@ -24,11 +24,13 @@ function equalShares(total: number, count: number) {
 export default function ReviewPage({
   draft,
   members,
+  approvalWarning = null,
   onBack,
   onConfirm,
 }: {
   draft: ReceiptDraft;
   members: { id: number; name: string }[];
+  approvalWarning?: { title: string; text: string } | null;
   onBack: () => void;
   onConfirm: (payload: ReviewPayload) => Promise<void>;
 }) {
@@ -62,13 +64,14 @@ export default function ReviewPage({
     );
   }
 
-  // Total belanja selalu mengikuti jumlah item setiap item berubah. Total masih bisa diketik
-  // manual sesudahnya (misalnya untuk pajak atau diskon).
-  function applyRows(next: Row[]) {
+  // Total belanja mengikuti jumlah item saat harga/jumlah/penghapusan item berubah, tetapi hanya
+  // bila hasilnya lebih dari nol. Menambah baris kosong tidak mengubah total sama sekali, dan total
+  // tetap bisa diketik manual (misalnya untuk pajak atau diskon).
+  function applyRows(next: Row[], recalc = true) {
     setRows(next);
-    if (next.length > 0) {
-      setAmountText(String(next.reduce((acc, row) => acc + rowTotal(row), 0)));
-    }
+    if (!recalc) return;
+    const sum = next.reduce((acc, row) => acc + rowTotal(row), 0);
+    if (sum > 0) setAmountText(String(sum));
   }
 
   function updateRow(index: number, update: Partial<Row>) {
@@ -204,7 +207,7 @@ export default function ReviewPage({
           <button
             className="add-item-button"
             type="button"
-            onClick={() => applyRows([...rows, { quantity: "1", name: "", unit: "0" }])}
+            onClick={() => applyRows([...rows, { quantity: "1", name: "", unit: "0" }], false)}
           >
             <Icon name="plus" size={14} />
             <span>Tambah item</span>
@@ -297,6 +300,13 @@ export default function ReviewPage({
             </>
           )}
         </section>
+
+        {approvalWarning && (
+          <div className="approval-note approval-note--warn" role="alert">
+            <strong>{approvalWarning.title}</strong>
+            <span>{approvalWarning.text}</span>
+          </div>
+        )}
 
         <div className="approval-note">
           <strong>Menunggu persetujuan</strong>

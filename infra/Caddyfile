@@ -1,5 +1,16 @@
 {$SITE_ADDRESS} {
 	encode gzip
+
+	# HSTS dan header pengaman untuk halaman web. Backend sengaja tidak mengirim HSTS
+	# (headerAman.js): header itu hanya sah dari sisi yang benar-benar menyajikan HTTPS,
+	# yaitu reverse proxy ini. CSP tidak dipasang di sini karena aplikasi web memerlukan
+	# aturan tersendiri; respons API sudah membawa CSP sendiri dari backend.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+	}
 	request_body {
 		max_size 8MB
 	}

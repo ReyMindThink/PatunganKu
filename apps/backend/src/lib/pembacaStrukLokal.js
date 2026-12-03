@@ -11,7 +11,7 @@
 // Kegagalan layanan luar (jaringan, batas waktu, status bukan 2xx, bentuk JSON tak terduga)
 // menjadi 502 upstream-error dengan pesan generik; rinciannya hanya ke log.
 import { z } from "zod";
-import { STRUK } from "../config/constants.js";
+import { STRUK, STRUK_ITEM, TRANSAKSI } from "../config/constants.js";
 import { HttpError } from "../utils/httpError.js";
 
 const hasilSkema = z.object({
@@ -23,11 +23,28 @@ const hasilSkema = z.object({
       total: z.number().nullish(),
       subtotal: z.number().nullish(),
       selisih_dari_item: z.number().nullish(),
+      items: z.array(z.object({ nama: z.string().nullish(), qty: z.number().nullish(), harga: z.number().nullish() })).nullish(),
     })
     .nullish(),
 });
 
 const teksPendek = (nilai, batas) => (typeof nilai === "string" && nilai.trim().length > 0 ? nilai.trim().slice(0, batas) : null);
+
+// Item hasil bacaan AI: {nama, qty, harga} dengan harga = total baris. Baris yang tidak masuk akal
+// (tanpa nama, harga bukan bilangan bulat rupiah) dibuang; sisanya dirapikan ke bentuk simpanan.
+export function rapikanItem(daftar) {
+  if (Array.isArray(daftar) === false) return [];
+  const hasil = [];
+  for (const b of daftar) {
+    const nama = teksPendek(b.nama, STRUK_ITEM.NAMA_MAKS);
+    const harga = b.harga;
+    if (nama === null || Number.isInteger(harga) === false || harga < 0 || harga > TRANSAKSI.NOMINAL_MAKS) continue;
+    const qty = Number.isInteger(b.qty) && b.qty >= 1 && b.qty <= STRUK_ITEM.QTY_MAKS ? b.qty : 1;
+    hasil.push({ name: nama, qty, subtotal: harga });
+    if (hasil.length >= STRUK_ITEM.MAKS_BARIS) break;
+  }
+  return hasil;
+}
 
 export function buatPembacaStrukLokal({
   baseUrl,
@@ -77,6 +94,7 @@ export function buatPembacaStrukLokal({
       confidence: hasil.is_struk ? 1 : 0,
       merchant: isi === null ? null : teksPendek(isi.nama_toko, 200),
       purchasedAt: null,
+      items: isi === null ? [] : rapikanItem(isi.items),
       aiModel: teksPendek(hasil.versi?.deteksi, 60) ?? "struk-lokal",
       promptVersion: teksPendek(hasil.versi?.pipeline, 30) ?? "pipeline-?",
     };

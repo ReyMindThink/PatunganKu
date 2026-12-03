@@ -29,7 +29,7 @@ export default function ProfilePage({
   const [isAddingMethod, setIsAddingMethod] = useState(false);
   const [provider, setProvider] = useState("BCA");
   const [customProvider, setCustomProvider] = useState("");
-  const [customKind, setCustomKind] = useState<PaymentMethodKind>("BANK");
+  const [customKind, setCustomKind] = useState<Exclude<PaymentMethodKind, "CASH">>("BANK");
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [email, setEmail] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -68,6 +68,7 @@ export default function ProfilePage({
   }, []);
 
   const activeMethods = methods.filter((method) => method.isActive);
+  const hasCash = activeMethods.some((method) => method.kind === "CASH");
 
   async function saveName() {
     const trimmedName = nameDraft.trim();
@@ -216,18 +217,20 @@ export default function ProfilePage({
               if (saving) return;
               const data = new FormData(event.currentTarget);
               const chosenProvider = (provider === "custom" ? customProvider : provider).trim();
-              const kind: PaymentMethodKind =
+              const kind: Exclude<PaymentMethodKind, "CASH"> =
                 provider === "custom" ? customKind : EWALLETS.includes(provider) ? "EWALLET" : "BANK";
               setSaving(true);
               setFormError("");
               try {
                 const created = await createPaymentMethod(
-                  {
-                    kind,
-                    provider: chosenProvider,
-                    accountName: String(data.get("owner")).trim(),
-                    accountNo: String(data.get("account")).replace(/\s+/g, ""),
-                  },
+                  provider === "CASH"
+                    ? { kind: "CASH" }
+                    : {
+                        kind,
+                        provider: chosenProvider,
+                        accountName: String(data.get("owner")).trim(),
+                        accountNo: String(data.get("account")).replace(/\s+/g, ""),
+                      },
                   intentKey.current,
                 );
                 setMethods((current) => [...current, created]);
@@ -244,8 +247,9 @@ export default function ProfilePage({
             }}
           >
             <label>
-              Bank atau e-wallet
+              Bank, e-wallet, atau tunai
               <select value={provider} onChange={(event) => setProvider(event.target.value)}>
+                {!hasCash && <option value="CASH">Tunai (tanpa nomor rekening)</option>}
                 <option value="BCA">BCA</option>
                 <option value="Mandiri">Mandiri</option>
                 <option value="BRI">BRI</option>
@@ -261,7 +265,7 @@ export default function ProfilePage({
                   Jenis
                   <select
                     value={customKind}
-                    onChange={(event) => setCustomKind(event.target.value as PaymentMethodKind)}
+                    onChange={(event) => setCustomKind(event.target.value as Exclude<PaymentMethodKind, "CASH">)}
                   >
                     <option value="BANK">Bank</option>
                     <option value="EWALLET">E-wallet</option>
@@ -278,21 +282,29 @@ export default function ProfilePage({
                 </label>
               </>
             )}
-            <label>
-              Atas nama penerima
-              <input name="owner" required defaultValue={name} />
-            </label>
-            <label>
-              Nomor rekening atau nomor HP
-              <input
-                name="account"
-                required
-                inputMode="numeric"
-                pattern="[0-9 ]+"
-                title="Hanya angka"
-                placeholder="Masukkan nomor akun"
-              />
-            </label>
+            {provider === "CASH" ? (
+              <p className="method-cash-note">
+                Pembayaran tunai tidak perlu nomor rekening. Anggota lain tinggal membayar langsung ke kamu.
+              </p>
+            ) : (
+              <>
+                <label>
+                  Atas nama penerima
+                  <input name="owner" required defaultValue={name} />
+                </label>
+                <label>
+                  Nomor rekening atau nomor HP
+                  <input
+                    name="account"
+                    required
+                    inputMode="numeric"
+                    pattern="[0-9 ]+"
+                    title="Hanya angka"
+                    placeholder="Masukkan nomor akun"
+                  />
+                </label>
+              </>
+            )}
             {formError && (
               <p className="auth__error" role="alert">
                 {formError}

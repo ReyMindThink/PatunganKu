@@ -123,6 +123,11 @@ export function buatLayananStruk({ db = null, penyimpanan, pemverif, bacaTransak
         }),
         aiModel: hasil.aiModel,
         promptVersion: hasil.promptVersion,
+        // Daftar barang bacaan AI disimpan di versi ini supaya layar periksa dapat menampilkannya;
+        // suntingan penalang tetap menang karena tersimpan sebagai versi PAYER yang lebih baru.
+        ...(Array.isArray(hasil.items) && hasil.items.length > 0
+          ? { items: { create: hasil.items.map((b) => ({ name: b.name, qty: b.qty, unitPrice: hargaSatuan(b), subtotal: b.subtotal })) } }
+          : {}),
       },
     });
     return { transaction: await bacaTransaksi(tx, ctx, transactionId), decision: keputusan, detected: { total: hasil.total, confidence: hasil.confidence } };
