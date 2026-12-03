@@ -61,6 +61,7 @@ export type TransactionComplaint = {
   status: "pending" | "accepted" | "rejected";
   resolvedBy?: string;
   resolvedByRole?: GroupRole;
+  createdAt?: string;
 };
 
 export type ReceiptSubmission = {
@@ -75,6 +76,7 @@ export type ReceiptSubmission = {
   imageUrl: string | null;
   submittedBy: string;
   verificationFailed: boolean;
+  createdAt?: string;
   status: "pending" | "approved" | "rejected";
   resolvedBy?: string;
   resolvedByRole?: GroupRole;
@@ -114,6 +116,7 @@ export type PaymentSubmission = PaymentDraft & {
   senderId?: number;
   receiverId?: number;
   rejectReason?: string | null;
+  createdAt?: string;
   imageUrl: string | null;
   status: "pending" | "confirmed" | "rejected";
   resolvedBy?: string;
