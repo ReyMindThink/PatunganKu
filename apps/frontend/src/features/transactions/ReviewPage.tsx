@@ -62,11 +62,13 @@ export default function ReviewPage({
     );
   }
 
-  // Jumlah item tidak mungkin melebihi total struk, jadi total ikut naik bila item lebih besar.
+  // Total belanja selalu mengikuti jumlah item setiap item berubah. Total masih bisa diketik
+  // manual sesudahnya (misalnya untuk pajak atau diskon).
   function applyRows(next: Row[]) {
     setRows(next);
-    const sum = next.reduce((acc, row) => acc + rowTotal(row), 0);
-    if (sum > toNumber(amountText)) setAmountText(String(sum));
+    if (next.length > 0) {
+      setAmountText(String(next.reduce((acc, row) => acc + rowTotal(row), 0)));
+    }
   }
 
   function updateRow(index: number, update: Partial<Row>) {
@@ -168,7 +170,7 @@ export default function ReviewPage({
                 className="receipt-delete-item"
                 type="button"
                 aria-label={`Hapus item ${row.name || index + 1}`}
-                onClick={() => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))}
+                onClick={() => applyRows(rows.filter((_, rowIndex) => rowIndex !== index))}
               >
                 <Icon name="trash" size={16} />
               </button>
@@ -202,7 +204,7 @@ export default function ReviewPage({
           <button
             className="add-item-button"
             type="button"
-            onClick={() => setRows((current) => [...current, { quantity: "1", name: "", unit: "0" }])}
+            onClick={() => applyRows([...rows, { quantity: "1", name: "", unit: "0" }])}
           >
             <Icon name="plus" size={14} />
             <span>Tambah item</span>
