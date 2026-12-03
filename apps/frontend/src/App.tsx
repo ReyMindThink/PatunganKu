@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { logout as apiLogout } from "@/api/auth";
+import { api, getSession, setUnauthorizedHandler } from "@/api/client";
+import { createGroup, joinGroup as joinGroupApi, listGroupsWithTasks } from "@/api/groups";
+import type { ApiUser } from "@/types/api";
 import { DesktopWelcome, Sidebar } from "@/components/layout";
 import {
   currentUser,
@@ -29,10 +33,10 @@ import type {
 import "./App.css";
 
 export default function App() {
-  const [route, setRoute] = useState<Route>("auth");
+  const [route, setRoute] = useState<Route>(() => (getSession() ? "home" : "auth"));
   const [direction, setDirection] = useState<PushDirection>("none");
   const [transitionKey, setTransitionKey] = useState(0);
-  const [groups, setGroups] = useState(initialGroups);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [selectedGroup, setSelectedGroup] = useState(initialGroups[0]);
   const [userName, setUserName] = useState(currentUser.name);
   const [tab, setTab] = useState<GroupTab>("transaksi");
@@ -56,6 +60,26 @@ export default function App() {
     },
     [],
   );
+
+    useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setDirection("down");
+      setTransitionKey((key) => key + 1);
+      setRoute("auth");
+    });
+  }, []);
+
+  const isAuthRoute = route === "auth";
+    useEffect(() => {
+    if (isAuthRoute) return;
+    api
+      .get<ApiUser>("/me")
+      .then((me) => setUserName(me.name))
+      .catch(() => {});
+    listGroupsWithTasks()
+      .then(setGroups)
+      .catch(() => {});
+  }, [isAuthRoute]);
 
   function navigate(nextRoute: Route, nextDirection: PushDirection = "left") {
     setDirection(nextDirection);
@@ -99,19 +123,6 @@ export default function App() {
     const previousName = userName;
     setUserName(nextName);
 
-    const updateGroupMemberName = (group: Group): Group => {
-      const memberList = group.memberList.map((member) =>
-        member.id === currentUser.id ? { ...member, name: nextName } : member,
-      );
-      const members =
-        memberList.length > 10
-          ? `${memberList.length} anggota`
-          : memberList.map((member) => member.name.split(" ")[0]).join(", ");
-      return { ...group, memberList, members };
-    };
-
-    setGroups((current) => current.map(updateGroupMemberName));
-    setSelectedGroup((current) => updateGroupMemberName(current));
     const updateSplitNames = (transaction: Transaction): Transaction => ({
       ...transaction,
       splits: transaction.splits.map((split) =>
@@ -122,20 +133,38 @@ export default function App() {
     setSelectedTransaction((current) => updateSplitNames(current));
   }
 
-  function addGroup(name: string) {
-    const group: Group = {
-      id: Date.now(),
-      name,
-      members: userName,
-      memberList: [{ id: currentUser.id, name: userName, code: "A1", role: "OWNER" }],
-      balance: 0,
-      role: "OWNER",
-      pendingTasks: 0,
-      createdMonth: new Date().getMonth(),
-    };
+    async function addGroup(name: string, idempotencyKey: string) {
+    const { group } = await createGroup(name, idempotencyKey);
     setGroups((items) => [group, ...items]);
     setSelectedGroup(group);
     navigate("history", "up");
+  }
+
+    async function joinGroup(code: string, idempotencyKey: string): Promise<void> {
+    const result = await joinGroupApi(code, idempotencyKey);
+    if (result.outcome !== "JOINED") {
+      throw new Error("Permintaan gabung terkirim. Tunggu persetujuan admin grup.");
+    }
+    const fresh = await listGroupsWithTasks();
+    setGroups(fresh);
+    const joined = fresh.find((group) => group.id === result.group.id);
+    if (joined) {
+      setSelectedGroup(joined);
+      navigate("history", "up");
+    } else {
+      navigate("home", "up");
+    }
+  }
+
+  async function refreshGroups(left = false) {
+    const fresh = await listGroupsWithTasks();
+    setGroups(fresh);
+    if (left) {
+      navigate("home", "right");
+      return;
+    }
+    const current = fresh.find((group) => group.id === selectedGroup.id);
+    if (current) setSelectedGroup(current);
   }
 
   function updateSelectedGroup(update: Partial<Group>) {
@@ -145,7 +174,8 @@ export default function App() {
   }
 
   function logout() {
-    setGroups(initialGroups);
+    void apiLogout();
+    setGroups([]);
     setSelectedGroup(initialGroups[0]);
     setUserName(currentUser.name);
     setSelectedTransaction(initialTransactions[0]);
@@ -186,6 +216,7 @@ export default function App() {
         onOpenTransaction={(transaction) => openTransaction(transaction, "group")}
         onRename={(name) => updateSelectedGroup({ name })}
         onUpdateMemberRole={updateMemberRole}
+        onGroupChanged={refreshGroups}
         onResolveTask={() =>
           updateSelectedGroup({ pendingTasks: Math.max(0, selectedGroup.pendingTasks - 1) })
         }
@@ -365,7 +396,7 @@ export default function App() {
     route === "home" ? (
       <DesktopWelcome />
     ) : route === "join" ? (
-      <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={addGroup} />
+      <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} onNeedMethod={() => navigate("profile", "left")} />
     ) : route === "new" ? (
       <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} />
     ) : (
@@ -395,7 +426,7 @@ export default function App() {
             />
           )}
           {route === "join" && (
-            <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={addGroup} />
+            <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} onNeedMethod={() => navigate("profile", "left")} />
           )}
           {route === "new" && (
             <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} />

@@ -1,8 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPaymentMethod, listPaymentMethods } from "@/api/paymentMethods";
+import { ApiError, api } from "@/api/client";
 import Avatar from "@/components/ui/Avatar";
 import Icon from "@/components/ui/Icon";
 import { Page, PageHeader } from "@/components/layout";
+import type { ApiUser, PaymentMethod, PaymentMethodKind } from "@/types/api";
 import "./ProfilePage.css";
+
+const EWALLETS = ["GoPay", "OVO", "DANA"];
+
+function maskAccount(accountNo: string | null) {
+  return accountNo ? `•••• ${accountNo.slice(-4)}` : "Tunai";
+}
 
 export default function ProfilePage({
   name,
@@ -20,9 +29,18 @@ export default function ProfilePage({
   const [isAddingMethod, setIsAddingMethod] = useState(false);
   const [provider, setProvider] = useState("BCA");
   const [customProvider, setCustomProvider] = useState("");
-  const [methods, setMethods] = useState([
-    { provider: "Bank Central Asia", owner: name, account: "•••• •••• 2198" },
-  ]);
+  const [customKind, setCustomKind] = useState<PaymentMethodKind>("BANK");
+  const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [email, setEmail] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [nameSaving, setNameSaving] = useState(false);
+  const [nameError, setNameError] = useState("");
+  const [removeTarget, setRemoveTarget] = useState<PaymentMethod | null>(null);
+  const [removeError, setRemoveError] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const intentKey = useRef(crypto.randomUUID());
   const initials = name
     .trim()
     .split(/\s+/)
@@ -32,6 +50,69 @@ export default function ProfilePage({
     .toUpperCase();
 
   useEffect(() => setNameDraft(name), [name]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api.get<ApiUser>("/me"), listPaymentMethods()])
+      .then(([me, list]) => {
+        if (cancelled) return;
+        setEmail(me.email);
+        setMethods(list);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Gagal memuat data akun. Pastikan backend berjalan.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeMethods = methods.filter((method) => method.isActive);
+
+  async function saveName() {
+    const trimmedName = nameDraft.trim();
+    if (!trimmedName || nameSaving) return;
+    if (trimmedName === name) {
+      setIsEditingName(false);
+      return;
+    }
+    setNameSaving(true);
+    setNameError("");
+    try {
+      await api.patch<unknown>("/me", { name: trimmedName });
+      onSaveName(trimmedName);
+      setIsEditingName(false);
+    } catch (err) {
+      setNameError(
+        err instanceof ApiError
+          ? err.errors.map((e) => e.message).join(" ") || err.message
+          : "Tidak bisa terhubung ke server.",
+      );
+    } finally {
+      setNameSaving(false);
+    }
+  }
+
+  async function confirmRemove() {
+    if (!removeTarget || removing) return;
+    setRemoving(true);
+    setRemoveError("");
+    try {
+      await api.del("/me/payment-methods/" + removeTarget.id);
+      setMethods(await listPaymentMethods());
+      setRemoveTarget(null);
+    } catch (err) {
+      setRemoveError(err instanceof ApiError ? err.message : "Tidak bisa terhubung ke server.");
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  function openMethodForm() {
+    intentKey.current = crypto.randomUUID(); // satu niat = satu kunci
+    setFormError("");
+    setIsAddingMethod(true);
+  }
 
   return (
     <Page>
@@ -53,10 +134,7 @@ export default function ProfilePage({
                 className="edit-profile-form"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  const trimmedName = nameDraft.trim();
-                  if (!trimmedName) return;
-                  onSaveName(trimmedName);
-                  setIsEditingName(false);
+                  void saveName();
                 }}
               >
                 <label>
@@ -67,43 +145,64 @@ export default function ProfilePage({
                     onChange={(event) => setNameDraft(event.target.value)}
                   />
                 </label>
-                <button type="submit">Simpan</button>
+                {nameError && (
+                  <p className="auth__error" role="alert">
+                    {nameError}
+                  </p>
+                )}
+                <button type="submit" disabled={nameSaving}>
+                  {nameSaving ? "Menyimpan..." : "Simpan"}
+                </button>
               </form>
             ) : (
               <>
                 <h1>{name}</h1>
-                <p>aqidatul@gmail.com</p>
+                <p>{email}</p>
               </>
             )}
           </div>
           {!isEditingName && (
-            <button className="secondary-btn-sm" onClick={() => setIsEditingName(true)}>
+            <button className="secondary-btn-sm" onClick={() => {
+                setNameError("");
+                setNameDraft(name);
+                setIsEditingName(true);
+              }}>
               Edit nama
             </button>
           )}
         </div>
 
         <h2>Metode pembayaran</h2>
-        <article className="method-card">
-          <span className="method-logo">BCA</span>
-          <div>
-            <strong>Bank Central Asia</strong>
-            <p className="amount-mono">•••• •••• 2198 · {name}</p>
-          </div>
-          <span className="method-status">Aktif</span>
-        </article>
+        {loadError && (
+          <p className="auth__error" role="alert">
+            {loadError}
+          </p>
+        )}
+        {!loadError && activeMethods.length === 0 && (
+          <p>Belum ada metode pembayaran. Tambahkan satu supaya bisa bergabung ke grup.</p>
+        )}
 
-        {methods.slice(1).map((method) => (
-          <article
-            className="method-card extra-method"
-            key={`${method.provider}-${method.account}`}
-          >
-            <span className="method-logo">{method.provider.slice(0, 3).toUpperCase()}</span>
+        {activeMethods.map((method, index) => (
+          <article className={`method-card${index > 0 ? " extra-method" : ""}`} key={method.id}>
+            <span className="method-logo">
+              {(method.provider ?? method.kind).slice(0, 3).toUpperCase()}
+            </span>
             <div>
-              <strong>{method.provider}</strong>
+              <strong>{method.provider ?? "Tunai"}</strong>
               <p className="amount-mono">
-                {method.account} · {method.owner}
+                {maskAccount(method.accountNo)}
+                {method.accountName ? ` · ${method.accountName}` : ""}
               </p>
+              <button
+                type="button"
+                className="method-remove"
+                onClick={() => {
+                  setRemoveError("");
+                  setRemoveTarget(method);
+                }}
+              >
+                Nonaktifkan
+              </button>
             </div>
             <span className="method-status">Aktif</span>
           </article>
@@ -112,19 +211,36 @@ export default function ProfilePage({
         {isAddingMethod ? (
           <form
             className="method-form"
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
               event.preventDefault();
+              if (saving) return;
               const data = new FormData(event.currentTarget);
-              const chosenProvider = provider === "custom" ? customProvider : provider;
-              setMethods((current) => [
-                ...current,
-                {
-                  provider: chosenProvider,
-                  owner: String(data.get("owner")),
-                  account: String(data.get("account")),
-                },
-              ]);
-              setIsAddingMethod(false);
+              const chosenProvider = (provider === "custom" ? customProvider : provider).trim();
+              const kind: PaymentMethodKind =
+                provider === "custom" ? customKind : EWALLETS.includes(provider) ? "EWALLET" : "BANK";
+              setSaving(true);
+              setFormError("");
+              try {
+                const created = await createPaymentMethod(
+                  {
+                    kind,
+                    provider: chosenProvider,
+                    accountName: String(data.get("owner")).trim(),
+                    accountNo: String(data.get("account")).replace(/\s+/g, ""),
+                  },
+                  intentKey.current,
+                );
+                setMethods((current) => [...current, created]);
+                setIsAddingMethod(false);
+              } catch (err) {
+                setFormError(
+                  err instanceof ApiError
+                    ? err.errors.map((e) => e.message).join(" ") || err.message
+                    : "Tidak bisa terhubung ke server.",
+                );
+              } finally {
+                setSaving(false);
+              }
             }}
           >
             <label>
@@ -140,15 +256,27 @@ export default function ProfilePage({
               </select>
             </label>
             {provider === "custom" && (
-              <label>
-                Nama bank atau e-wallet
-                <input
-                  required
-                  value={customProvider}
-                  onChange={(event) => setCustomProvider(event.target.value)}
-                  placeholder="Misal: Bank Jago"
-                />
-              </label>
+              <>
+                <label>
+                  Jenis
+                  <select
+                    value={customKind}
+                    onChange={(event) => setCustomKind(event.target.value as PaymentMethodKind)}
+                  >
+                    <option value="BANK">Bank</option>
+                    <option value="EWALLET">E-wallet</option>
+                  </select>
+                </label>
+                <label>
+                  Nama bank atau e-wallet
+                  <input
+                    required
+                    value={customProvider}
+                    onChange={(event) => setCustomProvider(event.target.value)}
+                    placeholder="Misal: Bank Jago"
+                  />
+                </label>
+              </>
             )}
             <label>
               Atas nama penerima
@@ -160,20 +288,27 @@ export default function ProfilePage({
                 name="account"
                 required
                 inputMode="numeric"
+                pattern="[0-9 ]+"
+                title="Hanya angka"
                 placeholder="Masukkan nomor akun"
               />
             </label>
+            {formError && (
+              <p className="auth__error" role="alert">
+                {formError}
+              </p>
+            )}
             <div>
               <button type="button" onClick={() => setIsAddingMethod(false)}>
                 Batal
               </button>
-              <button className="solid-action" type="submit">
-                Simpan metode
+              <button className="solid-action" type="submit" disabled={saving}>
+                {saving ? "Menyimpan..." : "Simpan metode"}
               </button>
             </div>
           </form>
         ) : (
-          <button className="outline-button" onClick={() => setIsAddingMethod(true)}>
+          <button className="outline-button" onClick={openMethodForm}>
             <Icon name="plus" size={14} />
             <span>Tambah metode pembayaran</span>
           </button>
@@ -188,6 +323,49 @@ export default function ProfilePage({
           <Icon name="chevron-right" size={18} />
         </button>
       </section>
+    {removeTarget && (
+        <div
+          className="confirm-overlay"
+          role="presentation"
+          onClick={() => {
+            if (!removing) setRemoveTarget(null);
+          }}
+        >
+          <div
+            className="confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-method-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="remove-method-title">Nonaktifkan {removeTarget.provider ?? "Tunai"}?</h2>
+            <p>Metode ini tidak bisa dipakai lagi untuk menerima pelunasan.</p>
+            {removeError && (
+              <p className="confirm-error" role="alert">
+                {removeError}
+              </p>
+            )}
+            <div className="confirm-actions">
+              <button
+                type="button"
+                className="confirm-cancel"
+                disabled={removing}
+                onClick={() => setRemoveTarget(null)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="confirm-ok confirm-ok--danger"
+                disabled={removing}
+                onClick={() => void confirmRemove()}
+              >
+                {removing ? "Memproses..." : "Nonaktifkan"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </Page>
   );
 }

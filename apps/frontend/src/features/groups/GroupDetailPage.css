@@ -856,3 +856,200 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* dialog konfirmasi dalam aplikasi */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.confirm-dialog {
+  display: flex;
+  width: 100%;
+  max-width: 360px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.confirm-dialog h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.confirm-dialog p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.confirm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.confirm-field input {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.confirm-error {
+  padding: 8px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  color: var(--text-primary) !important;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.confirm-actions button {
+  flex: 1;
+  min-height: 40px;
+  cursor: pointer;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.confirm-actions button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.confirm-cancel {
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.confirm-ok {
+  border: 1px solid var(--text-primary);
+  background: var(--text-primary);
+  color: var(--bg-surface);
+}
+
+/* menu tindakan anggota (titik tiga) */
+.member-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.member-menu-toggle {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.member-menu-toggle:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.member-menu-toggle:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.member-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  min-width: 168px;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.member-menu-list button {
+  min-height: 36px;
+  padding: 6px 10px;
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: left;
+}
+
+.member-menu-list button:hover {
+  background: var(--bg-raised);
+}
+
+.member-menu-list button.is-danger:hover {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+
+/* tombol keluar dari grup (biru), jarak 16px dari daftar anggota */
+.member-leave-button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 16px;
+  cursor: pointer;
+  border: 1px solid var(--brand-blue, #022db3);
+  border-radius: 10px;
+  background: var(--brand-blue, #022db3);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.member-leave-button:hover {
+  border-color: var(--brand-blue-hover, #022493);
+  background: var(--brand-blue-hover, #022493);
+}
+
+.member-leave-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* tombol konfirmasi dialog (biru) */
+.confirm-ok {
+  border-color: var(--brand-blue, #022db3);
+  background: var(--brand-blue, #022db3);
+  color: #ffffff;
+}
+
+.confirm-ok:hover:not(:disabled) {
+  border-color: var(--brand-blue-hover, #022493);
+  background: var(--brand-blue-hover, #022493);
+}

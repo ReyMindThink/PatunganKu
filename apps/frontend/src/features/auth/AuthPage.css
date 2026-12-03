@@ -191,3 +191,11 @@
   transform: translateX(-50%);
   white-space: nowrap;
 }
+
+.auth-field__error,
+.auth__error {
+  color: #b3261e;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  margin: 4px 0 0;
+}

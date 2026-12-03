@@ -2,7 +2,27 @@ import { useEffect, useRef, useState } from "react";
 import Avatar, { groupTone } from "@/components/ui/Avatar";
 import Icon from "@/components/ui/Icon";
 import { Page, PageHeader } from "@/components/layout";
-import { currentUser, paymentRecipients } from "@/data/mockData";
+import { api, ApiError } from "@/api/client";
+import {
+  getBalances,
+  getDebts,
+  getGroup,
+  getTasks,
+  listMembers,
+  renameGroup,
+  setMemberRole,
+  leaveGroup,
+  removeGroupMember,
+  transferGroupOwnership,
+} from "@/api/groups";
+import type {
+  GroupBalances,
+  GroupDebts,
+  GroupDetail as GroupDetailData,
+  GroupMemberRow,
+  GroupTasks,
+  ApiUser,
+} from "@/types/api";
 import type {
   Group,
   GroupTab,
@@ -16,6 +36,18 @@ import type {
 import formatRupiah from "@/utils/formatCurrency";
 import { roleLabels } from "@/utils/labels";
 import "./GroupDetailPage.css";
+
+function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+// Kartu tugas karangan dimatikan; disambungkan ke backend di langkah transaksi, pelunasan, dan komplain.
+const MOCK_TASK_CARDS: boolean = false;
 
 type TaskFilter = "all" | "approval" | "complaint" | "payment";
 
@@ -35,6 +67,7 @@ export default function GroupDetail({
   transactions,
   complaints,
   onResolveComplaintTask,
+  onGroupChanged,
 }: {
   group: Group;
   tab: GroupTab;
@@ -51,6 +84,7 @@ export default function GroupDetail({
   transactions: Transaction[];
   complaints: TransactionComplaint[];
   onResolveComplaintTask: (id: number, status: "accepted" | "rejected") => void;
+  onGroupChanged: (left?: boolean) => Promise<void>;
 }) {
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
   const currentDate = new Date();
@@ -59,8 +93,6 @@ export default function GroupDetail({
   const monthStart = Math.min(group.createdMonth, currentMonth);
   const months = monthNames.slice(monthStart, currentMonth + 1);
   const canManage = group.role === "OWNER" || group.role === "ADMIN";
-  const displayUserName =
-    group.memberList.find((member) => member.id === currentUser.id)?.name ?? currentUser.name;
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftName, setDraftName] = useState(group.name);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -76,6 +108,208 @@ export default function GroupDetail({
   const [approvalResolved, setApprovalResolved] = useState(false);
   const [taskPhoto, setTaskPhoto] = useState<{ src: string; alt: string } | null>(null);
   const monthTabsRef = useRef<HTMLDivElement>(null);
+  const [detail, setDetail] = useState<GroupDetailData | null>(null);
+  const [members, setMembers] = useState<GroupMemberRow[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const inviteCode = detail && !detail.codeHidden ? detail.code : null;
+  const [tasks, setTasks] = useState<GroupTasks | null>(null);
+  const [tasksFailed, setTasksFailed] = useState(false);
+  const [balances, setBalances] = useState<GroupBalances | null>(null);
+  const [debts, setDebts] = useState<GroupDebts | null>(null);
+  const [moneyFailed, setMoneyFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<{
+    kind: "kick" | "owner" | "leave";
+    userId?: number;
+    name?: string;
+  } | null>(null);
+  const [dialogReason, setDialogReason] = useState("");
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (openMenuId === null) return;
+    const close = () => setOpenMenuId(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [openMenuId]);
+
+  useEffect(() => {
+    setActionError(null);
+  }, [group.id]);
+
+  async function saveName() {
+    const next = draftName.trim();
+    if (!next || next === group.name) {
+      setDraftName(group.name);
+      setIsRenaming(false);
+      return;
+    }
+    setActionError(null);
+    try {
+      await renameGroup(group.id, next);
+      onRename(next);
+      setIsRenaming(false);
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : "Gagal mengubah nama grup.");
+    }
+  }
+
+  const [myId, setMyId] = useState<number | null>(null);
+
+  useEffect(() => {
+    api
+      .get<ApiUser>("/me")
+      .then((me) => setMyId(me.id))
+      .catch(() => {});
+  }, []);
+
+  async function runAction(task: () => Promise<void>, failMessage: string) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await task();
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : failMessage);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function kickMember(userId: number, name: string) {
+    setActionError(null);
+    setDialogReason("");
+    setDialog({ kind: "kick", userId, name });
+  }
+
+  function makeOwner(userId: number, name: string) {
+    setActionError(null);
+    setDialog({ kind: "owner", userId, name });
+  }
+
+  function leave() {
+    setActionError(null);
+    setDialog({ kind: "leave" });
+  }
+
+  function closeDialog() {
+    if (!busy) setDialog(null);
+  }
+
+  function confirmDialog() {
+    const current = dialog;
+    if (!current) return;
+    void runAction(async () => {
+      if (current.kind === "kick" && current.userId !== undefined) {
+        await removeGroupMember(group.id, current.userId, dialogReason.trim());
+        setMembers(await listMembers(group.id));
+        await onGroupChanged();
+      } else if (current.kind === "owner" && current.userId !== undefined) {
+        await transferGroupOwnership(group.id, current.userId);
+        setMembers(await listMembers(group.id));
+        await onGroupChanged();
+      } else if (current.kind === "leave") {
+        await leaveGroup(group.id);
+        await onGroupChanged(true);
+      }
+      setDialog(null);
+    }, "Aksi gagal. Coba lagi.");
+  }
+
+  async function changeRole(userId: number, role: "ADMIN" | "MEMBER") {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await setMemberRole(group.id, userId, role);
+      setMembers(await listMembers(group.id));
+      onUpdateMemberRole(String(userId), role); // sinkron state induk (memberList lokal kosong, tanpa efek)
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : "Gagal mengubah peran anggota.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  // baris milik sendiri: owes tidak null (anggota lain null, aturan utang privat)
+  const orderedBalances = [...(balances?.members ?? [])].sort(
+    (a, b) => Number(b.owes !== null) - Number(a.owes !== null),
+  );
+
+  useEffect(() => {
+    setBalances(null);
+    setDebts(null);
+    setMoneyFailed(false);
+  }, [group.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([getBalances(group.id), getDebts(group.id)])
+      .then(([balanceData, debtData]) => {
+        if (cancelled) return;
+        setBalances(balanceData);
+        setDebts(debtData);
+        setMoneyFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setMoneyFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [group.id, tab]);
+  const realPendingTasks = tasks
+    ? tasks.approvalsToVote +
+      tasks.transactionsAwaitingAdmin +
+      tasks.complaintsOpen +
+      tasks.incomingPayments.pending
+    : 0;
+
+  useEffect(() => {
+    setTasks(null);
+    setTasksFailed(false);
+  }, [group.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getTasks(group.id)
+      .then((data) => {
+        if (cancelled) return;
+        setTasks(data);
+        setTasksFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setTasksFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [group.id, tab]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadState("loading");
+    setDetail(null);
+    setMembers([]);
+    Promise.all([getGroup(group.id), listMembers(group.id)])
+      .then(([groupData, memberRows]) => {
+        if (cancelled) return;
+        setDetail(groupData);
+        setMembers(memberRows);
+        setLoadState("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setLoadState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [group.id]);
 
   const visibleTransactions = transactions.filter((transaction) => transaction.month === activeMonth);
   const pendingReceiptSubmissions = receiptSubmissions.filter(
@@ -96,19 +330,19 @@ export default function GroupDetail({
   );
   const showReceiptSubmissionTask =
     canManage &&
-    pendingReceiptSubmissions.length > 0 &&
+    MOCK_TASK_CARDS && pendingReceiptSubmissions.length > 0 &&
     (taskFilter === "all" || taskFilter === "approval");
   const showComplaintTasks =
     canManage &&
-    pendingComplaints.length > 0 &&
+    MOCK_TASK_CARDS && pendingComplaints.length > 0 &&
     (taskFilter === "all" || taskFilter === "complaint");
   const showApprovalTask =
     canManage &&
     !approvalResolved &&
-    otherPendingTasks > 0 &&
+    MOCK_TASK_CARDS && otherPendingTasks > 0 &&
     (taskFilter === "all" || taskFilter === "approval");
   const showPaymentTasks =
-    pendingPaymentSubmissions.length > 0 &&
+    MOCK_TASK_CARDS && pendingPaymentSubmissions.length > 0 &&
     (taskFilter === "all" || taskFilter === "payment");
   const hasVisibleTasks =
     showReceiptSubmissionTask ||
@@ -155,7 +389,7 @@ export default function GroupDetail({
     <Page>
       <PageHeader
         title={group.name}
-        subtitle={`${group.memberList.length} anggota · ${roleLabels[group.role]}`}
+        subtitle={`${members.length > 0 ? `${members.length} anggota` : group.members} · ${roleLabels[group.role]}`}
         backLabel="Kembali ke linimasa"
         onBack={() => navigate("history", "right")}
       />
@@ -171,8 +405,7 @@ export default function GroupDetail({
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
-                    onRename(draftName.trim() || group.name);
-                    setIsRenaming(false);
+                    void saveName();
                   }}
                 >
                   <input
@@ -200,31 +433,34 @@ export default function GroupDetail({
             </div>
             <button
               className="code-chip"
+              style={inviteCode ? undefined : { display: "none" }}
               onClick={() => {
-                navigator.clipboard?.writeText("783243");
+                navigator.clipboard?.writeText(inviteCode ?? "");
                 setCopiedCode(true);
               }}
             >
               <Icon name={copiedCode ? "check" : "copy"} size={14} />
-              <span className="amount-mono">783243</span>
+              <span className="amount-mono">{inviteCode}</span>
               <small>{copiedCode ? "Tersalin" : "Salin kode"}</small>
             </button>
           </section>
 
           <section className="balance-cards" aria-label="Ringkasan saldo anggota">
-            <article>
-              <span>{displayUserName}</span>
-              <strong className="amount-mono negative">{formatRupiah(-100000)}</strong>
-            </article>
-            <article>
-              <span>Bintang Khalifa</span>
-              <strong className="amount-mono positive">{formatRupiah(100000)}</strong>
-            </article>
-            <article>
-              <span>Rasyid Rayhan</span>
-              <strong className="amount-mono">{formatRupiah(0)}</strong>
-            </article>
+            {orderedBalances.slice(0, 3).map((row) => (
+              <article key={row.party.id}>
+                <span>{row.party.name}</span>
+                <strong
+                  className={
+                    "amount-mono" + (row.balance < 0 ? " negative" : row.balance > 0 ? " positive" : "")
+                  }
+                >
+                  {formatRupiah(row.balance)}
+                </strong>
+              </article>
+            ))}
           </section>
+
+          {actionError && !dialog && <small role="alert">{actionError}</small>}
 
           <nav className="detail-tabs">
             <button className={tab === "anggota" ? "active" : ""} onClick={() => setTab("anggota")}>
@@ -237,7 +473,7 @@ export default function GroupDetail({
               Saldo
             </button>
             <button className={tab === "tugas" ? "active" : ""} onClick={() => setTab("tugas")}>
-              Tugas {pendingTasks > 0 && <b>{pendingTasks}</b>}
+              Tugas {realPendingTasks > 0 && <b>{realPendingTasks}</b>}
             </button>
           </nav>
 
@@ -245,34 +481,97 @@ export default function GroupDetail({
             <section className="member-list-panel">
               <div className="member-list-heading">
                 <h2>Anggota grup</h2>
-                <small>{group.memberList.length} anggota</small>
+                <small>{members.length} anggota</small>
               </div>
+              {loadState === "loading" && <small>Memuat anggota...</small>}
+              {loadState === "error" && <small>Gagal memuat anggota. Coba buka ulang grup ini.</small>}
               <div className="member-list">
-                {group.memberList.map((member, index) => (
-                  <div className="member-list-row" key={member.id}>
+                {members.map((member, index) => (
+                  <div className="member-list-row" key={member.user.id}>
                     <Avatar size="sm" tone={groupTone(group.id + index)}>
-                      {member.code}
+                      {initials(member.user.name)}
                     </Avatar>
                     <span className="member-list-info">
-                      <strong>{member.name}</strong>
+                      <strong>{member.user.name}</strong>
+                      <small>{roleLabels[member.role]}</small>
                     </span>
-                    {group.role === "OWNER" && member.role !== "OWNER" && (
-                      <button
-                        className="member-role-action"
-                        type="button"
-                        onClick={() =>
-                          onUpdateMemberRole(
-                            member.id,
-                            member.role === "ADMIN" ? "MEMBER" : "ADMIN",
-                          )
-                        }
-                      >
-                        {member.role === "ADMIN" ? "Cabut admin" : "Jadikan admin"}
-                      </button>
+                    {canManage && member.role !== "OWNER" && member.user.id !== myId && (
+                      <div className="member-menu">
+                        <button
+                          type="button"
+                          className="member-menu-toggle"
+                          aria-label={"Tindakan untuk " + member.user.name}
+                          aria-haspopup="menu"
+                          aria-expanded={openMenuId === member.user.id}
+                          disabled={busy}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setOpenMenuId((current) =>
+                              current === member.user.id ? null : member.user.id,
+                            );
+                          }}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                            <circle cx="3" cy="8" r="1.5" fill="currentColor" />
+                            <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+                            <circle cx="13" cy="8" r="1.5" fill="currentColor" />
+                          </svg>
+                        </button>
+                        {openMenuId === member.user.id && (
+                          <div className="member-menu-list" role="menu">
+                            {group.role === "OWNER" && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  void changeRole(
+                                    member.user.id,
+                                    member.role === "ADMIN" ? "MEMBER" : "ADMIN",
+                                  );
+                                }}
+                              >
+                                {member.role === "ADMIN" ? "Cabut admin" : "Jadikan admin"}
+                              </button>
+                            )}
+                            {group.role === "OWNER" && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  makeOwner(member.user.id, member.user.name);
+                                }}
+                              >
+                                Jadikan pemilik
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="is-danger"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                kickMember(member.user.id, member.user.name);
+                              }}
+                            >
+                              Keluarkan
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 ))}
               </div>
+            <button
+              type="button"
+              className="member-leave-button"
+              disabled={busy}
+              onClick={leave}
+            >
+              Keluar dari grup
+            </button>
             </section>
           )}
 
@@ -331,44 +630,87 @@ export default function GroupDetail({
           {tab === "saldo" && (
             <section className="content-panel">
               <h2>Saldo dengan anggota</h2>
-              {paymentRecipients.map((person) => (
-                <details className="account-detail" key={person.id}>
-                  <summary className="balance-person">
-                    <Avatar size="sm">{person.initials}</Avatar>
+              {balances === null && !moneyFailed && <small>Memuat saldo...</small>}
+              {moneyFailed && <small>Gagal memuat saldo. Coba buka ulang tab ini.</small>}
+              {debts && debts.myDebts.length === 0 && debts.myReceivables.length === 0 && (
+                <small>Kamu tidak punya utang atau piutang di grup ini.</small>
+              )}
+              {debts &&
+                debts.myDebts.map((debt) => (
+                  <div className="balance-person" key={"d" + debt.to.id}>
+                    <Avatar size="sm">{initials(debt.to.name)}</Avatar>
                     <span>
-                      <strong>{person.name}</strong>
+                      <strong>Kamu berutang ke {debt.to.name}</strong>
+                    </span>
+                    <b className="amount-mono negative">{formatRupiah(debt.amount)}</b>
+                  </div>
+                ))}
+              {debts &&
+                debts.myReceivables.map((credit) => (
+                  <div className="balance-person" key={"r" + credit.from.id}>
+                    <Avatar size="sm">{initials(credit.from.name)}</Avatar>
+                    <span>
+                      <strong>{credit.from.name} berutang ke kamu</strong>
+                    </span>
+                    <b className="amount-mono positive">{formatRupiah(credit.amount)}</b>
+                  </div>
+                ))}
+              {orderedBalances.length > 0 && <h2>Semua anggota</h2>}
+              {orderedBalances.map((row) => {
+                const isMe = row.owes !== null;
+                return (
+                  <div className="balance-person" key={row.party.id}>
+                    <Avatar size="sm">{initials(row.party.name)}</Avatar>
+                    <span>
+                      <strong>
+                        {row.party.name}
+                        {isMe ? " (kamu)" : ""}
+                      </strong>
                       <small>
-                        {person.provider} · {person.type}
+                        {isMe
+                          ? "Utang " + formatRupiah(row.owes ?? 0) + " · Piutang " + formatRupiah(row.owed ?? 0)
+                          : "Hanya total yang terlihat"}
                       </small>
                     </span>
-                    <b className="amount-mono negative">
-                      Utang Rp{person.debt.toLocaleString("id-ID")}
+                    <b
+                      className={
+                        "amount-mono" + (row.balance < 0 ? " negative" : row.balance > 0 ? " positive" : "")
+                      }
+                    >
+                      {row.balance === 0
+                        ? "Lunas"
+                        : (row.balance < 0 ? "Berutang " : "Menerima ") + formatRupiah(Math.abs(row.balance))}
                     </b>
-                  </summary>
-                  <div className="account-detail-body">
-                    <span>Atas nama</span>
-                    <strong>{person.name}</strong>
-                    <span>{person.type === "Bank" ? "Nomor rekening" : "Nomor HP e-wallet"}</span>
-                    <strong className="amount-mono">{person.account}</strong>
-                    {person.phone && (
-                      <>
-                        <span>Nomor HP</span>
-                        <strong className="amount-mono">{person.phone}</strong>
-                      </>
-                    )}
-                    <button onClick={() => navigate("payment", "left")}>
-                      Lunasi ke {person.name.split(" ")[0]}
-                    </button>
                   </div>
-                </details>
-              ))}
+                );
+              })}
             </section>
           )}
 
           {tab === "tugas" && (
             <section className="content-panel">
               <h2>Perlu tindakan</h2>
-              <nav className="task-filters" aria-label="Filter tugas">
+              {tasks === null && !tasksFailed && <small>Memuat tugas...</small>}
+              {tasksFailed && <small>Gagal memuat tugas. Coba buka ulang tab ini.</small>}
+              {tasks &&
+                [
+                  { key: "approval", label: "Persetujuan tagihan", text: tasks.approvalsToVote + " menunggu suaramu", show: tasks.approvalsToVote > 0 },
+                  { key: "admin", label: "Menunggu admin", text: tasks.transactionsAwaitingAdmin + " tagihan menunggu keputusan admin", show: tasks.isAdmin && tasks.transactionsAwaitingAdmin > 0 },
+                  { key: "complaint", label: "Komplain", text: tasks.complaintsOpen + " komplain terbuka", show: tasks.complaintsOpen > 0 },
+                  { key: "payment", label: "Pelunasan masuk", text: tasks.incomingPayments.pending + " menunggu konfirmasi · " + formatRupiah(tasks.incomingPayments.total), show: tasks.incomingPayments.pending > 0 },
+                ]
+                  .filter((row) => row.show)
+                  .map((row) => (
+                    <article className="task-card" key={row.key}>
+                      <div className="task-summary">
+                        <span>
+                          <span className="status-pill">{row.label}</span>
+                          <strong>{row.text}</strong>
+                        </span>
+                      </div>
+                    </article>
+                  ))}
+              <nav className="task-filters" aria-label="Filter tugas" style={{ display: "none" }}>
                 {taskFilters.map((filter) => (
                   <button
                     className={taskFilter === filter.id ? "active" : ""}
@@ -381,7 +723,7 @@ export default function GroupDetail({
                   </button>
                 ))}
               </nav>
-              {!hasVisibleTasks && (
+              {!hasVisibleTasks && tasks !== null && realPendingTasks === 0 && (
                 <div className="empty-state">
                   <strong>
                     {pendingTasks === 0 ? "Semua tugas selesai" : "Tidak ada tugas pada filter ini"}
@@ -741,6 +1083,60 @@ export default function GroupDetail({
           )}
         </div>
       </div>
+      {dialog && (
+        <div className="confirm-overlay" role="presentation" onClick={closeDialog}>
+          <div
+            className="confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="confirm-title">
+              {dialog.kind === "kick" && "Keluarkan " + dialog.name + "?"}
+              {dialog.kind === "owner" && "Jadikan " + dialog.name + " pemilik grup?"}
+              {dialog.kind === "leave" && "Keluar dari grup ini?"}
+            </h2>
+            {dialog.kind === "kick" && (
+              <label className="confirm-field">
+                <span>Alasan (opsional)</span>
+                <input
+                  value={dialogReason}
+                  maxLength={200}
+                  placeholder="Contoh: sudah pindah kos"
+                  onChange={(event) => setDialogReason(event.target.value)}
+                  autoFocus
+                />
+              </label>
+            )}
+            {dialog.kind === "owner" && (
+              <p>Kamu tidak lagi menjadi pemilik grup setelah ini.</p>
+            )}
+            {dialog.kind === "leave" && (
+              <p>{group.role === "OWNER" ? "Anda pemilik grup. Alihkan kepemilikan ke anggota lain sebelum keluar." : "Grup ini tidak akan muncul lagi di daftar grupmu."}</p>
+            )}
+            {actionError && (
+              <p className="confirm-error" role="alert">
+                {actionError}
+              </p>
+            )}
+            <div className="confirm-actions">
+              <button type="button" className="confirm-cancel" disabled={busy} onClick={closeDialog}>
+                Batal
+              </button>
+              <button type="button" className="confirm-ok" disabled={busy || (dialog.kind === "leave" && group.role === "OWNER")} onClick={confirmDialog}>
+                {busy
+                  ? "Memproses..."
+                  : dialog.kind === "kick"
+                    ? "Keluarkan"
+                    : dialog.kind === "owner"
+                      ? "Alihkan"
+                      : "Keluar"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {taskPhoto && (
         <button
           type="button"
