@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { logout as apiLogout } from "@/api/auth";
 import { api, getSession, setUnauthorizedHandler } from "@/api/client";
-import { createGroup, joinGroup as joinGroupApi, listGroups } from "@/api/groups";
+import { createGroup, joinGroup as joinGroupApi, listGroupsWithTasks } from "@/api/groups";
 import type { ApiUser } from "@/types/api";
 import { DesktopWelcome, Sidebar } from "@/components/layout";
 import {
@@ -76,7 +76,7 @@ export default function App() {
       .get<ApiUser>("/me")
       .then((me) => setUserName(me.name))
       .catch(() => {});
-    listGroups()
+    listGroupsWithTasks()
       .then(setGroups)
       .catch(() => {});
   }, [isAuthRoute]);
@@ -145,7 +145,7 @@ export default function App() {
     if (result.outcome !== "JOINED") {
       throw new Error("Permintaan gabung terkirim. Tunggu persetujuan admin grup.");
     }
-    const fresh = await listGroups();
+    const fresh = await listGroupsWithTasks();
     setGroups(fresh);
     const joined = fresh.find((group) => group.id === result.group.id);
     if (joined) {
@@ -157,7 +157,7 @@ export default function App() {
   }
 
   async function refreshGroups(left = false) {
-    const fresh = await listGroups();
+    const fresh = await listGroupsWithTasks();
     setGroups(fresh);
     if (left) {
       navigate("home", "right");

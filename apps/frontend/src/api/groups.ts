@@ -29,6 +29,19 @@ export async function listGroups(): Promise<Group[]> {
   return rows.filter((row) => row.membership === "ACTIVE").map(toGroup);
 }
 
+export async function listGroupsWithTasks(): Promise<Group[]> {
+  const groups = await listGroups();
+  const results = await Promise.allSettled(groups.map((g) => getTasks(g.id)));
+  return groups.map((g, i) => {
+    const r = results[i];
+    if (r.status !== "fulfilled") return g;
+    const t = r.value;
+    const pendingTasks =
+      t.approvalsToVote + t.transactionsAwaitingAdmin + t.complaintsOpen + t.incomingPayments.pending;
+    return { ...g, pendingTasks };
+  });
+}
+
 export async function createGroup(name: string, idempotencyKey?: string) {
   const created = await api.post<GroupCreated>("/groups", { name }, { idempotencyKey });
   return { group: toGroup({ ...created, balance: 0 }), code: created.code };
