@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { logout as apiLogout } from "@/api/auth";
 import { api, getSession, setUnauthorizedHandler } from "@/api/client";
-import { createGroup, listGroups } from "@/api/groups";
+import { createGroup, joinGroup as joinGroupApi, listGroups } from "@/api/groups";
 import type { ApiUser } from "@/types/api";
 import { DesktopWelcome, Sidebar } from "@/components/layout";
 import {
@@ -153,8 +153,20 @@ export default function App() {
     navigate("history", "up");
   }
 
-  async function joinGroup(): Promise<void> {
-    throw new Error("Gabung grup belum tersambung ke backend. Menyusul di langkah berikutnya.");
+    async function joinGroup(code: string, idempotencyKey: string): Promise<void> {
+    const result = await joinGroupApi(code, idempotencyKey);
+    if (result.outcome !== "JOINED") {
+      throw new Error("Permintaan gabung terkirim. Tunggu persetujuan admin grup.");
+    }
+    const fresh = await listGroups();
+    setGroups(fresh);
+    const joined = fresh.find((group) => group.id === result.group.id);
+    if (joined) {
+      setSelectedGroup(joined);
+      navigate("history", "up");
+    } else {
+      navigate("home", "up");
+    }
   }
 
   function updateSelectedGroup(update: Partial<Group>) {
@@ -385,7 +397,7 @@ export default function App() {
     route === "home" ? (
       <DesktopWelcome />
     ) : route === "join" ? (
-      <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} />
+      <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} onNeedMethod={() => navigate("profile", "left")} />
     ) : route === "new" ? (
       <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} />
     ) : (
@@ -415,7 +427,7 @@ export default function App() {
             />
           )}
           {route === "join" && (
-            <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} />
+            <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} onNeedMethod={() => navigate("profile", "left")} />
           )}
           {route === "new" && (
             <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} />

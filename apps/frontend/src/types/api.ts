@@ -116,3 +116,9 @@ export type GroupCreated = {
   hasPhoto: boolean;
   createdAt: string;
 };
+
+export type JoinResult = {
+  outcome: string; // "JOINED" bila langsung aktif
+  group: { id: number; name: string };
+  requestId: number | null;
+};

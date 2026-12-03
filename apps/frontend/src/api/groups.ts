@@ -1,6 +1,6 @@
 import { api } from "./client";
 import type { Group } from "@/types";
-import type { GroupCreated, GroupSummary } from "@/types/api";
+import type { GroupCreated, GroupSummary, JoinResult } from "@/types/api";
 
 function toGroup(g: Pick<GroupSummary, "id" | "name" | "myRole" | "memberCount" | "balance">): Group {
   return {
@@ -24,3 +24,5 @@ export async function createGroup(name: string, idempotencyKey?: string) {
   const created = await api.post<GroupCreated>("/groups", { name }, { idempotencyKey });
   return { group: toGroup({ ...created, balance: 0 }), code: created.code };
 }
+export const joinGroup = (code: string, idempotencyKey?: string) =>
+  api.post<JoinResult>("/groups/join", { code }, { idempotencyKey });
