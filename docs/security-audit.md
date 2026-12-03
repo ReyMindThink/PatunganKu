@@ -22,7 +22,7 @@ Tindak lanjut: memantau rilis `@prisma/config` yang memakai `effect` di atas 3.2
 
 | Area | Kontrol | Bukti |
 | --- | --- | --- |
-| Rahasia | `.env` diabaikan Git, compose menolak start tanpa kata sandi dari `infra/.env`, kunci Gemini dikirim lewat header `x-goog-api-key` (bukan di URL) | Pemindaian baris tambahan pada setiap commit (kata sandi SA, kunci Gemini, JWT, dan pola awalan kunci Google bernilai 0), pembacaan `src/lib/pemverifGemini.js` |
+| Rahasia | `.env` diabaikan Git, compose menolak start tanpa kata sandi dari `infra/.env`, tidak ada kunci layanan luar untuk verifikasi struk | Pemindaian baris tambahan pada setiap commit (kata sandi SA, JWT, dan pola awalan kunci bernilai 0) |
 | Autentikasi | Kata sandi di-hash bcrypt (batas 72 byte dihitung dalam byte), JWT HS256 dipaku eksplisit, masa berlaku 1 jam, batas laju masuk dan daftar | Tes unit dan integrasi akun, latihan demo (token kedaluwarsa terbukti ditolak) |
 | Otorisasi | Setiap rute berparameter grup lewat `requireMember` atau `requireActiveMember`; non-anggota 403; pelunasan dan bukti hanya untuk pihak terkait (pihak ketiga 404) | Tes perilaku per router, tes integrasi akses, latihan demo |
 | Validasi masukan | Skema zod ketat (kunci asing ditolak), unggahan dicek tipe dari byte dan maksimal 5 MB | Tes validator dan tes unggahan |
@@ -31,7 +31,7 @@ Tindak lanjut: memantau rilis `@prisma/config` yang memakai `effect` di atas 3.2
 | Integritas data | Ledger dan audit tambah-saja (trigger menolak UPDATE dan DELETE), idempotensi, kunci baris Group untuk pelunasan serentak | Tes skema dan 134 tes integrasi di SQL Server asli |
 | Data sensitif | Nomor rekening dienkripsi AES-256-GCM dan terikat ke pemilik, tidak masuk audit maupun respons pihak lain; bukti pelunasan di container privat dan dibaca lewat backend | Tes enkripsi, tes integrasi metode dan bukti pelunasan |
 | Konfigurasi | Mode production menolak CORS terbuka, koneksi tanpa enkripsi, kepercayaan sertifikat server tanpa verifikasi, dan kunci enkripsi kosong | Tes `envSchema` |
-| Penanganan galat | Galat tak dikenal dijawab 500 generik (detail hanya ke log server), kegagalan Gemini menjadi 502 generik | Tes `errorHandler` dan pemverifikasi Gemini |
+| Penanganan galat | Galat tak dikenal dijawab 500 generik (detail hanya ke log server), kegagalan layanan pembaca struk menjadi 502 generik | Tes `errorHandler` dan klien pembaca struk |
 | Header HTTP | Lihat bagian 3 | Tes `headerAman` dan pemeriksaan `curl -I` |
 | Akun database | Akun aplikasi non-sa (`infra/sql/akun-app-azure.sql`) menjalankan 94 tes integrasi (jumlah saat diuji) tanpa hak DDL | Percobaan lokal pada 19 November 2026 |
 
@@ -67,6 +67,6 @@ curl -sI http://localhost:4000/api/health
 - Mode lokal memakai `DB_ENCRYPT=false` dan akun `sa`. Akun non-sa dan enkripsi koneksi hanya terbukti pada percobaan lokal.
 - Riwayat Git publik masih memuat nilai kata sandi lama yang sudah tidak berlaku (riwayat tidak ditulis ulang), dan kata sandi CI literal di workflow sengaja publik karena hanya dipakai di CI.
 - Blob struk dan bukti yang tertinggal serta kunci idempotensi kedaluwarsa belum dibersihkan (Tahap 4).
-- Foto struk yang diverifikasi dikirim ke Google Gemini API, jadi data pada foto keluar dari sistem kita. Kebijakan penyimpanan di sisi Google tidak kita kendalikan.
+- Foto struk diproses layanan pembaca milik tim dan tidak dikirim ke layanan luar. Layanan itu belum punya autentikasi sendiri, jadi port 8000 hanya boleh dibuka ke jaringan internal VM.
 - Tidak ada pemindaian dependensi otomatis di CI, tidak ada SAST, dan tidak ada uji penetrasi. Tes keamanan yang ada adalah tes perilaku.
 - Belum diperiksa: ketahanan terhadap permintaan beruntun yang sangat besar (DoS) di luar pembatas laju yang ada, serta keamanan frontend.

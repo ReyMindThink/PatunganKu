@@ -16,9 +16,8 @@ export const GRUP = {
 export const STRUK = {
   UKURAN_MAKS: 5 * 1024 * 1024,
   MIN_CONFIDENCE: 0.6,
-  GEMINI_TIMEOUT_MS: 25000,
   // Pembaca struk milik tim berjalan di CPU: 2,1 detik rata-rata dan 8,3 detik terlama pada 2 vCPU
-  // menurut catatan serah terima, jadi batasnya lebih longgar daripada Gemini.
+  // menurut catatan serah terima.
   PEMBACA_LOKAL_TIMEOUT_MS: 30000,
   TX_VERIFIKASI_TIMEOUT_MS: 45000,
   VERIFIKASI_BATAS: 10,

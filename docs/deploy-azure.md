@@ -26,7 +26,7 @@ Blob Storage. Frontend belum punya panggilan API ke backend, jadi belum dihostin
  |  Azure SQL Database  <-- firewall: hanya snet-app (service endpoint Microsoft.Sql)     |
  |  Storage account (blob receipts, privat) <-- hanya snet-app (Microsoft.Storage)        |
  +----------------------------------------------------------------------------------------+
-   Keluar dari VM: Gemini API (443), Let's Encrypt (443), unduhan paket dan image Docker
+   Keluar dari VM: Let's Encrypt (443), unduhan paket dan image Docker
 ```
 
 Pembagian peran: Azure SQL adalah PaaS (Azure mengurus server dan patch); VM adalah IaaS
@@ -71,7 +71,7 @@ DenyAllInBound tetap berlaku):
 - Port 80 diperlukan Caddy untuk tantangan sertifikat Let's Encrypt dan pengalihan ke HTTPS.
 - Port 4000 (backend) dan 1433 (SQL) tidak dibuka. Backend hanya terjangkau lewat Caddy di
   jaringan Docker; compose produksi memakai expose, bukan ports, untuk backend.
-- Keluar (outbound) dibiarkan bawaan: VM perlu ke Gemini, Azure SQL, Blob, dan unduhan paket.
+- Keluar (outbound) dibiarkan bawaan: VM perlu ke Azure SQL, Blob, dan unduhan paket.
 - Azure SQL: server firewall memakai aturan jaringan virtual (snet-app, service endpoint
   Microsoft.Sql); "Allow Azure services" dimatikan. Cadangan bila service endpoint bermasalah:
   satu aturan IP untuk IP publik VM [D].

@@ -527,7 +527,7 @@ Batasan yang tetap berlaku:
 |---|---|
 | Mayoritas dapat membebani anggota yang menolak pada biaya tanpa struk (MAJORITY). | Dikendalikan lewat pop-up, audit, takedown admin, dan batas nominal Rp100.000.000. Batas khusus tanpa struk adalah keputusan produk yang ditunda. |
 | Admin tunggal dengan QUORUM_20 pada grup kecil lolos dengan sedikit suara (n = 5 butuh 1 suara). | Aturan ditetapkan produk. |
-| Gemini penentu tunggal verifikasi struk sampai model tahap 1 dari AI Engineer siap. Akurasi belum diukur resmi. | Angka akurasi menunggu set uji berlabel dari dataset. |
+| Verifikasi struk memakai layanan pembaca milik tim (YOLO + OCR + parser aturan). Akurasi belum diukur resmi: uji 4 foto nyata menunjukkan total benar 4 dari 4, nama toko benar 1 dari 4, dan waktu transaksi belum terbaca. | Angka akurasi menunggu set uji berlabel dari dataset. |
 | JWT 1 jam tanpa refresh token sampai Tahap 2. | Pemilihan item real-time bisa terputus saat token habis. |
 | Socket.IO satu instance. | Skala horizontal butuh adapter tambahan dan di luar cakupan. |
 | Koneksi database lokal memakai encrypt false. | Wajib encrypt true dan trustServerCertificate false saat pindah ke Azure SQL. |
@@ -543,7 +543,7 @@ Batasan yang tetap berlaku:
 | Rencana awal | Kondisi sekarang | Alasan |
 |---|---|---|
 | Login email dan No. HP | Email dan password saja | No. HP dibatalkan. |
-| Verifikasi struk dua tahap (model pemfilter lalu OCR) | Gemini merangkap kedua tahap sementara | Kontrak dengan AI Engineer belum disepakati. |
+| Verifikasi struk dua tahap (model pemfilter lalu OCR) | Dikerjakan satu layanan pembaca milik tim (deteksi YOLO, OCR, parser aturan) | Kontrak dengan AI Engineer belum disepakati. |
 | Real-time dibatalkan | Socket.IO dipakai untuk pemilihan item dan chat | Fitur pembeda produk. |
 | Cakupan fitur lebih kecil | Sekitar 20 modul dalam 6 tahap, tiap tahap punya definisi selesai sendiri | Cakupan diperluas. |
 | Saldo dari TransactionSplit yang bisa berubah | Ledger append-only (LedgerEntry) | Riwayat tidak boleh diubah (prinsip 1). |

@@ -83,7 +83,7 @@ Kode awal (daftar lengkap dan pemetaan dari kode lama menyusul):
 | payload-too-large | 413 | Berkas melebihi 5 MB. |
 | unsupported-media-type | 415 | Tipe berkas tidak diizinkan (diperiksa dari byte awal). |
 | rate-limited | 429 | Terlalu banyak permintaan. Disertai header Retry-After (Tahap 4). |
-| upstream-error | 502 | Layanan eksternal (Gemini) gagal. Status transaksi tidak berubah. |
+| upstream-error | 502 | Layanan pembaca struk gagal. Status transaksi tidak berubah. |
 | internal-error | 500 | Kesalahan server. |
 
 ### 2.4 Kode status

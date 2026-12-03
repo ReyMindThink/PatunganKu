@@ -15,8 +15,8 @@ Panduan ini memperagakan alur utama backend lewat terminal (Git Bash): tiga peng
 ## Prasyarat
 
 1. Backend berjalan di `http://localhost:4000` mengikuti `apps/backend/SETUP.md` (Docker, migration, `npm run dev`). Cek dengan `curl http://localhost:4000/api/health`.
-2. Di `apps/backend/.env`: `GEMINI_API_KEY` yang berlaku, `AZURE_STORAGE_CONNECTION_STRING` untuk Azurite (nilai bawaan di `.env.example`), dan `PAYMENT_ENC_KEY` (cara membuatnya ada di `SETUP.md`). Mulai ulang server setelah mengubah `.env`.
-3. **Satu foto struk milik sendiri** (JPEG, PNG, atau WebP, di bawah 5 MB) dengan total yang terbaca jelas dan tidak lebih dari Rp100.000.000. Foto ini dikirim ke Google Gemini API, jadi pilih struk yang tidak memuat data pribadi dan simpan di luar repository.
+2. Di `apps/backend/.env`: `STRUK_READER_URL` yang menunjuk ke layanan pembaca struk yang sedang berjalan (`ai/layanan.py`, lihat `SETUP.md`), `AZURE_STORAGE_CONNECTION_STRING` untuk Azurite (nilai bawaan di `.env.example`), dan `PAYMENT_ENC_KEY` (cara membuatnya ada di `SETUP.md`). Mulai ulang server setelah mengubah `.env`.
+3. **Satu foto struk milik sendiri** (JPEG, PNG, atau WebP, di bawah 5 MB) dengan total yang terbaca jelas dan tidak lebih dari Rp100.000.000. Foto ini diproses layanan pembaca milik tim, jadi tidak keluar dari sistem kita. Tetap pilih struk yang tidak memuat data pribadi dan simpan di luar repository.
 4. Satu gambar apa saja untuk bukti transfer pada langkah 11.
 
 Setiap pengguna demo memakai email yang memuat penanda waktu, sehingga demo bisa diulang tanpa membersihkan data. Bila pendaftaran dijawab 429 (pembatas laju), tunggu sesuai header `Retry-After`.
@@ -121,9 +121,9 @@ echo "keputusan: $(echo "$V" | J data.decision)"
 echo "terbaca: $(echo "$V" | J data.detected)"
 ```
 
-Harapan: keputusan `VERIFIED` dengan alasan `ok` dan total terbaca sama dengan `AMOUNT`. Verifikasi memanggil Gemini dan bisa memakan beberapa detik.
+Harapan: keputusan `VERIFIED` dengan alasan `ok` dan total terbaca sama dengan `AMOUNT`. Verifikasi memanggil layanan pembaca dan bisa memakan beberapa detik (pemuatan model pertama lebih lama).
 
-Bila hasilnya `FAILED` dengan alasan `total-mismatch`, `detected.total` adalah total yang dibaca AI dan `detected.confidence` keyakinannya. Pada latihan dengan foto struk yang blur, AI membaca Rp50.000 (keyakinan 0,85) sehingga nominal Rp100.000 ditolak. Ada dua pilihan: lanjut ke jalur persetujuan (langkah 8 dan 12), atau mengubah nominal menjadi total yang terbaca lalu mengulang langkah 7 (nominal baru mereset status struk ke `PENDING`, dan verifikasi ulang mengirim foto ke Gemini lagi). Alasan lain (`low-confidence`, `total-unreadable`, `not-a-receipt`) juga berstatus `FAILED`.
+Bila hasilnya `FAILED` dengan alasan `total-mismatch`, `detected.total` adalah total yang dibaca AI dan `detected.confidence` keyakinannya. Pada latihan dengan foto struk yang blur, AI membaca Rp50.000 (keyakinan 0,85) sehingga nominal Rp100.000 ditolak. Ada dua pilihan: lanjut ke jalur persetujuan (langkah 8 dan 12), atau mengubah nominal menjadi total yang terbaca lalu mengulang langkah 7 (nominal baru mereset status struk ke `PENDING`, dan verifikasi ulang mengirim foto ke layanan pembaca lagi). Alasan lain (`low-confidence`, `total-unreadable`, `not-a-receipt`) juga berstatus `FAILED`.
 
 ### 8. Submit
 
@@ -199,14 +199,14 @@ Harapan: `dibutuhkan 1 dari 2 pemilih`, `false` untuk A (pengaju tidak boleh mem
 | 401, atau hasil `undefined` | Token tidak ada atau kedaluwarsa (berlaku 1 jam). Masuk ulang dengan perintah di bagian Token berlaku satu jam |
 | 400 pada field `Idempotency-Key` | Header tidak terkirim. Fungsi `api` sudah menambahkannya, perintah `curl` manual harus menyertakan `-H "Idempotency-Key: $(U)"` |
 | 415 atau 413 pada unggah | Format bukan JPEG, PNG, atau WebP, atau berkas lebih dari 5 MB |
-| 502 `upstream-error` pada verifikasi | Gemini tidak menjawab atau kuota habis. Status struk tidak berubah, ulangi beberapa saat lagi. Bila terus terjadi, ganti `GEMINI_MODEL` (lihat `SETUP.md`) |
+| 502 `upstream-error` pada verifikasi | Layanan pembaca tidak berjalan atau melewati batas waktu. Status struk tidak berubah, jalankan layanannya lalu ulangi (lihat `SETUP.md`) |
 | 409 `payment-method-required` | Penalang belum punya metode pembayaran aktif (langkah 5) |
 | 409 `duplicate-receipt` | Foto struk yang sama sudah dipakai di grup ini. Pakai foto lain |
 | 429 | Terlalu banyak permintaan. Tunggu waktu yang disebut header `Retry-After` |
 
-## Bila Gemini atau jaringan tidak tersedia
+## Bila layanan pembaca struk tidak tersedia
 
-Verifikasi struk bergantung pada layanan luar, dan demo end-to-end tidak punya jalur pengganti tanpa itu. Sebagai bukti alternatif, seluruh alur di atas (termasuk pelunasan serentak dan penolakan nominal berlebih) diuji otomatis di SQL Server asli oleh `npm run test:integration` di `apps/backend` (134 tes), dan hasil CI per commit dapat dilihat di tab Actions repository.
+Verifikasi struk bergantung pada layanan pembaca, dan demo end-to-end tidak punya jalur pengganti tanpa itu. Sebagai bukti alternatif, seluruh alur di atas (termasuk pelunasan serentak dan penolakan nominal berlebih) diuji otomatis di SQL Server asli oleh `npm run test:integration` di `apps/backend` (134 tes), dan hasil CI per commit dapat dilihat di tab Actions repository.
 
 ## Hasil latihan
 

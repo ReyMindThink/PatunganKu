@@ -267,7 +267,7 @@ Menyelaraskan materi proyek dengan keputusan terbaru. Sumber: docs/roadmap.md ba
 - [ ] site/index.html tidak lagi menyebut login lewat No. HP (tabel fitur dan FR 1) (PIC: Rasyid)
 - [ ] Gambar Lean Canvas di site/assets diperbarui (PIC: Aqidatul dan tim)
 - [ ] Gambar ERD di site/assets diperbarui mengikuti ERD v2 (PIC: Aqidatul dan tim)
-- [ ] Laporan progres memuat deviasi dengan jujur: Gemini sementara merangkap tahap pemfilter, No. HP dibatalkan, real-time dihidupkan kembali, cakupan fitur diperluas, saldo per pasangan menggantikan netting multilateral (PIC: Rasyid)
+- [ ] Laporan progres memuat deviasi dengan jujur: verifikasi struk memakai layanan pembaca milik tim tanpa Gemini, No. HP dibatalkan, real-time dihidupkan kembali, cakupan fitur diperluas, saldo per pasangan menggantikan netting multilateral (PIC: Rasyid)
 - [ ] Isu #15 dan #18 dicatat "Selesai (inti), tindak lanjut tercatat". Tindak lanjutnya tercakup di Tahap 1 (saldo dari ledger dan CHARGE hanya setelah transaksi lolos) (PIC: Rasyid)
 
 ### Acceptance criteria
@@ -287,7 +287,7 @@ Tim: Rasyid, Aqidatul, Bintang.
 
 <!-- issue:lintas-b:start -->
 ### Deskripsi
-Menyepakati kontrak verifikasi struk antara backend dan AI Engineer, dan menghitung akurasi resmi. Sumber: docs/roadmap.md bagian 10. Sampai kontrak ada, Gemini merangkap tahap pemfilter dan tahap baca isi.
+Menyepakati kontrak verifikasi struk antara backend dan AI Engineer, dan menghitung akurasi resmi. Sumber: docs/roadmap.md bagian 10. Sampai kontrak ada, layanan pembaca milik tim mengerjakan kedua tahap.
 
 ### Deliverable
 - [ ] Kontrak tahap pemfilter: format keluaran, misalnya { isReceipt, confidence }, dan cara model disajikan (layanan HTTP, berkas model, atau lainnya) (PIC: Bintang)
