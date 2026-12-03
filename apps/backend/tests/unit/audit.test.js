@@ -112,8 +112,8 @@ describe("catatAudit", () => {
     assert.equal((await diterima({ ...dasar, reason: null })).reason, null);
   });
 
-  it("reason wajib untuk REVISE, TAKEDOWN, OVERRIDE_LEAVE; aksi lain tidak wajib", async () => {
-    for (const action of ["REVISE", "TAKEDOWN", "OVERRIDE_LEAVE"]) {
+  it("reason wajib untuk REVISE dan TAKEDOWN; aksi lain tidak wajib", async () => {
+    for (const action of ["REVISE", "TAKEDOWN"]) {
       for (const kosong of [undefined, null, "", "   "]) await ditolak({ ...dasar, action, reason: kosong }, /reason wajib/);
       assert.equal((await diterima({ ...dasar, action, reason: "koreksi nominal" })).reason, "koreksi nominal");
     }

@@ -130,8 +130,8 @@ Halaman ini berbentuk umpan notifikasi dengan empat tab: anggota, transaksi, sal
 | Pengaturan grup | `PATCH G` | |
 | Foto grup | `PUT G/photo`, `GET G/photo`, `DELETE G/photo` | gambar, lihat 1.6 |
 | Ubah peran anggota | `PUT G/members/:userId/role` | hanya admin |
-| Keluarkan anggota | `POST G/members/:userId/remove` | hanya admin |
-| Keluar dari grup | `POST G/leave` | |
+| Keluarkan anggota | `POST G/members/:userId/remove` | hanya admin, hanya anggota biasa, dan hanya bila saldo anggota itu 0. Bila tidak, 409 `leave-blocked` dengan `blockers` |
+| Keluar dari grup | `POST G/leave` | hanya bila saldo 0 dan bukan pemilik. Bila tidak, 409 `leave-blocked` dengan `blockers` (`OWNER` atau `BALANCE`) |
 | Alihkan kepemilikan | `POST G/ownership/transfer` | hanya pemilik |
 
 Tab tugas dipakai untuk badge dan penyaring "apa yang perlu saya kerjakan". `GET G/tasks` mengembalikan:

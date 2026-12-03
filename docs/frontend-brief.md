@@ -87,7 +87,7 @@ Event: group:updated dan member:updated (room grup), notification:created (room 
 | Ubah peran | PUT /G/members/:userId/role | Hanya OWNER. Peran ADMIN atau MEMBER. |
 | Serah terima kepemilikan | POST /G/ownership/transfer | Hanya OWNER, ke ADMIN. |
 | Keluar | POST /G/leave | Bila 409 leave-blocked, tampilkan blockers. |
-| Keluarkan anggota | POST /G/members/:userId/remove | Body reason dan overrideBalance. Admin hanya dapat mengeluarkan MEMBER. |
+| Keluarkan anggota | POST /G/members/:userId/remove | Body reason (opsional). Hanya bisa saat saldo target nol. Admin hanya dapat mengeluarkan MEMBER. |
 | Pengaturan grup | PATCH /G | name, codeHidden, joinRequiresApproval. |
 | Putar kode | POST /G/code/rotate | Kode lama langsung tidak berlaku. |
 | Permintaan gabung (admin) | GET /G/join-requests, POST .../:requestId/approve, POST .../:requestId/reject | |

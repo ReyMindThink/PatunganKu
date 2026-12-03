@@ -125,7 +125,7 @@ describe("keanggotaan: keluar sendiri", () => {
 describe("keanggotaan: dikeluarkan admin", () => {
   it("ADMIN mengeluarkan anggota biasa: REMOVED, riwayat memuat alasan, notifikasi tanpa alasan", async () => {
     const s = siap();
-    await s.l.keluarkan(s.tx, admin, 3, { reason: "Tidak aktif", overrideBalance: false });
+    await s.l.keluarkan(s.tx, admin, 3, { reason: "Tidak aktif" });
     assert.equal(s.baris(3).status, "REMOVED");
     assert.equal(s.audit("MEMBER_REMOVE")[0].reason, "Tidak aktif");
     assert.equal(JSON.stringify(s.notif).includes("Tidak aktif"), false);
@@ -133,21 +133,20 @@ describe("keanggotaan: dikeluarkan admin", () => {
   });
   it("anggota biasa 403; OWNER 403; ADMIN 409; diri sendiri 400; bukan anggota 404", async () => {
     const s = siap();
-    const o = { reason: undefined, overrideBalance: false };
+    const o = { reason: undefined };
     assert.equal((await kode(s.l.keluarkan(s.tx, anggotaBiasa, 4, o))).status, 403);
     assert.equal((await kode(s.l.keluarkan(s.tx, admin, 1, o))).status, 403);
     assert.equal((await kode(s.l.keluarkan(s.tx, owner, 2, o))).status, 409);
     assert.equal((await kode(s.l.keluarkan(s.tx, owner, 1, o))).status, 400);
     assert.equal((await kode(s.l.keluarkan(s.tx, owner, 99, o))).status, 404);
   });
-  it("saldo menghalangi kecuali override dengan alasan; override ditulis OVERRIDE_LEAVE", async () => {
+  it("saldo tidak nol selalu menghalangi, apa pun isi body; setelah saldo nol baru bisa dikeluarkan", async () => {
     const s = siap({ saldo: { 3: { owes: 0, owed: 7000 } } });
-    assert.equal((await kode(s.l.keluarkan(s.tx, admin, 3, { overrideBalance: false }))).code, "leave-blocked");
-    assert.equal((await kode(s.l.keluarkan(s.tx, admin, 3, { overrideBalance: true }))).status, 400);
+    assert.equal((await kode(s.l.keluarkan(s.tx, admin, 3, {}))).code, "leave-blocked");
+    assert.equal((await kode(s.l.keluarkan(s.tx, admin, 3, { reason: "Sudah disepakati", overrideBalance: true }))).code, "leave-blocked");
     assert.equal(s.baris(3).status, "ACTIVE");
-    await s.l.keluarkan(s.tx, admin, 3, { overrideBalance: true, reason: "Sudah disepakati" });
-    assert.equal(s.baris(3).status, "REMOVED");
-    assert.equal(s.audit("OVERRIDE_LEAVE").length, 1);
+    assert.equal(s.audit("MEMBER_REMOVE").length, 0);
+    assert.equal(s.audit("OVERRIDE_LEAVE").length, 0);
   });
 });
 

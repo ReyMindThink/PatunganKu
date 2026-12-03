@@ -140,7 +140,7 @@ Frontend (PIC: Aqidatul)
 - [ ] Tes penunjukan: penerima pertama menang, lainnya CANCELLED, dan unit yang sudah diambil orang lain menghasilkan 409. Klaim terkunci (K2) menghasilkan 409 claim-locked
 - [ ] Tes Socket.IO: handshake dengan token salah ditolak, event hanya diterima anggota room yang benar, dan anggota yang keluar dicabut dari room
 - [ ] Tes revisi: baseVersion usang menghasilkan 409. Kenaikan tanggungan meminta consent ulang, kenaikan yang ditolak ditanggung penalang (K22), dan takedown membalik CHARGE serta menghasilkan kredit
-- [ ] Tes peran: OWNER tidak dapat dikeluarkan atau diturunkan, serah terima atomik, dan admin tidak dapat mengeluarkan admin. Semua penghalang keluar teruji, termasuk override dengan alasan, dan penyelesaian otomatis K31 teruji
+- [ ] Tes peran: OWNER tidak dapat dikeluarkan atau diturunkan, serah terima atomik, dan admin tidak dapat mengeluarkan admin. Semua penghalang keluar teruji (saldo tidak nol selalu memblokir), dan penyelesaian otomatis K31 teruji
 - [ ] Tes undangan dan gabung: pembuatan undangan selalu 202, daftar email disamarkan, jeda 24 jam berlaku, dan dua orang yang bergabung bersamaan pada anggota ke-50 hanya meloloskan satu
 - [ ] Tes refresh: rotasi berjalan, pemakaian ulang setelah lebih dari 10 detik mencabut keluarga token, dan dalam 10 detik menghasilkan 409 refresh-conflict tanpa mencabut. Mode BODY dan COOKIE sama-sama teruji
 - [ ] Tes pemulihan kata sandi: respons selalu 202, token sekali pakai dan kedaluwarsa satu jam, dan semua refresh token dicabut setelah reset
