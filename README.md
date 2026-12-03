@@ -14,7 +14,7 @@ Senior Project, DTETI FT UGM, Kelompok 12 (Senior Project Jaringan Komputer, Kom
 
 | Bagian | Status | Bukti |
 | --- | --- | --- |
-| Backend v2 | 65 endpoint berjalan (63 domain dan 2 kesehatan) | 863 tes unit lulus tanpa kegagalan (dijalankan 3 Desember 2026); tes integrasi berjalan di SQL Server 2022 asli lewat CI |
+| Backend v2 | 65 endpoint berjalan (63 domain dan 2 kesehatan) | 818 tes unit lulus tanpa kegagalan (dijalankan 3 Desember 2026); tes integrasi berjalan di SQL Server asli lewat CI |
 | Verifikasi struk AI | Terintegrasi penuh. Backend memanggil layanan pembaca milik tim (YOLOv8, OCR, parser aturan) lewat HTTP, dan daftar barang hasil bacaan ikut disimpan sebagai versi ekstraksi | Berjalan di produksi di dalam VM Azure, dipanggil lewat jaringan Docker internal |
 | Container | Tiga kontainer produksi (Caddy, backend, layanan AI) berjalan lewat Docker Compose | `docker compose ps` menunjukkan ketiganya `healthy` |
 | Penyimpanan berkas | Azure Blob Storage sungguhan, container `receipts` bersifat privat | Unggah dan baca foto struk terbukti di produksi, bukan lagi di emulator |
@@ -140,8 +140,8 @@ Prasyarat: Git, Node.js 22 atau lebih baru, Docker Desktop. Verifikasi struk mem
 ```bash
 cd apps/backend
 npm run check               # pemeriksaan sintaks semua berkas
-npm test                    # 655 tes unit, tanpa database
-npm run test:integration    # 134 tes di SQL Server (DB_NAME harus berakhiran _test)
+npm test                    # 818 tes unit, tanpa database
+npm run test:integration    # tes integrasi di SQL Server (DB_NAME harus berakhiran _test)
 ```
 
 Pada setiap push, GitHub Actions menjalankan pemeriksaan sintaks, tes unit, migrasi ke database kosong, pemeriksaan bahwa skema Prisma sama dengan migration, lalu tes integrasi di SQL Server 2022 asli. Tes integrasi tidak berjalan di CI untuk jalur layanan pembaca struk dan Azure Blob: keduanya memakai pengganti di tes.
