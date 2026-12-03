@@ -73,7 +73,7 @@ export default function AppHeader({
             aria-label={unread > 0 ? `Notifikasi, ${unread} belum dibaca` : "Notifikasi"}
             onClick={onNotifications}
           >
-            <span aria-hidden="true">🔔</span>
+            <img className="app-header__bell-icon" src="/assets/icons/notifikasi.png" alt="" />
             {unread > 0 && <b>{unread > 99 ? "99+" : unread}</b>}
           </button>
         )}

@@ -64,7 +64,7 @@ export default function App() {
   const [tab, setTab] = useState<GroupTab>("transaksi");
   const [paymentUploaded, setPaymentUploaded] = useState(false);
   const [receiptDraft, setReceiptDraft] = useState<ReceiptDraft | null>(null);
-  const [groupMembers, setGroupMembers] = useState<{ id: number; name: string }[]>([]);
+  const [groupMembers, setGroupMembers] = useState<{ id: number; name: string; role: GroupRole }[]>([]);
   const [receiptSubmissions, setReceiptSubmissions] = useState<ReceiptSubmission[]>([]);
   const [transactionRecords, setTransactionRecords] = useState<Transaction[]>([]);
   const [transactionComplaints, setTransactionComplaints] = useState<TransactionComplaint[]>([]);
@@ -140,7 +140,19 @@ export default function App() {
     setRoute(nextRoute);
   }
 
+  function loadGroupMembers(groupId: number) {
+    return listMembers(groupId)
+      .then((rows) => {
+        const list = rows.map((row) => ({ id: row.user.id, name: row.user.name, role: row.role }));
+        setGroupMembers(list);
+        return list;
+      })
+      .catch(() => null);
+  }
+
   function selectGroup(group: Group) {
+    setGroupMembers([]);
+    loadGroupMembers(group.id);
     setSelectedGroup(group);
     setTab("transaksi");
     setTransactionRecords([]);
@@ -223,9 +235,7 @@ export default function App() {
   function startReceipt() {
     setReceiptDraft(null);
     navigate("upload", "left");
-    listMembers(selectedGroup.id)
-      .then((rows) => setGroupMembers(rows.map((row) => ({ id: row.user.id, name: row.user.name }))))
-      .catch(() => {});
+    loadGroupMembers(selectedGroup.id);
   }
 
   async function verifyReceiptFile(file: File) {
@@ -238,6 +248,7 @@ export default function App() {
     }
     await uploadReceipt(groupId, transactionId, file);
     const verified = await verifyReceipt(groupId, transactionId);
+    await loadGroupMembers(groupId);
     const receipt = verified.transaction.receipt ?? null;
     const items = await getReceiptItems(groupId, transactionId).catch(() => null);
     const status = verified.decision.status;
@@ -346,6 +357,24 @@ export default function App() {
     navigate("auth", "down");
   }
 
+  // Peringatan di layar periksa untuk pengaju yang owner/admin tunggal (poin persetujuan).
+  const isAdminRole = (role: GroupRole) => role === "OWNER" || role === "ADMIN";
+  const otherMembers = groupMembers.filter((member) => member.id !== meId);
+  const approvalWarning =
+    groupMembers.length > 0 && isAdminRole(selectedGroup.role)
+      ? otherMembers.length === 0
+        ? {
+            title: "Kamu satu-satunya anggota grup",
+            text: "Tidak ada yang bisa mengonfirmasi, jadi tagihan ini langsung berlaku. Ajak anggota lain bergabung dulu supaya patungan bisa berjalan.",
+          }
+        : !otherMembers.some((member) => isAdminRole(member.role))
+          ? {
+              title: "Kamu satu-satunya owner/admin di grup ini",
+              text: "Tidak ada admin lain yang bisa mengonfirmasi tagihanmu, sehingga persetujuan diminta dari suara anggota lain. Jadikan satu anggota sebagai admin lewat tab Anggota di detail grup agar tagihan cukup dikonfirmasi satu admin.",
+            }
+          : null
+      : null;
+
   const isWorkspace = [
     "group",
     "upload",
@@ -386,6 +415,8 @@ export default function App() {
       />
     ) : route === "review" && receiptDraft ? (
       <ReviewPage
+        approvalWarning={approvalWarning}
+        key={groupMembers.map((member) => member.id).join(",")}
         draft={receiptDraft}
         members={groupMembers}
         onBack={() => navigate("upload", "down")}

@@ -38,9 +38,37 @@ describe("pembacaStrukLokal", () => {
       confidence: 1,
       merchant: "Indomaret",
       purchasedAt: null,
+      items: [{ name: "Nasi Goreng", qty: 1, subtotal: 25000 }],
       aiModel: "2026-12-01-r2",
       promptVersion: "2026-12-02-p1",
     });
+  });
+
+  it("merapikan item: baris tanpa nama atau harga tidak sah dibuang, qty tak sah jadi 1", async () => {
+    const jawaban = {
+      ...JAWABAN,
+      hasil: {
+        ...JAWABAN.hasil,
+        items: [
+          { nama: "  Kopi  ", qty: 2, harga: 30000 },
+          { nama: "", qty: 1, harga: 5000 },
+          { nama: "Mie", qty: 0, harga: 20000 },
+          { nama: "Rusak", qty: 1, harga: 12.5 },
+          { nama: "Negatif", qty: 1, harga: -1 },
+        ],
+      },
+    };
+    const { verifikasi } = buat(sukses(jawaban));
+    const hasil = await verifikasi(buffer, "image/jpeg");
+    assert.deepEqual(hasil.items, [
+      { name: "Kopi", qty: 2, subtotal: 30000 },
+      { name: "Mie", qty: 1, subtotal: 20000 },
+    ]);
+  });
+
+  it("tanpa daftar item di jawaban modul, items berupa daftar kosong", async () => {
+    const { verifikasi } = buat(sukses({ ...JAWABAN, hasil: { nama_toko: "X", total: 1000 } }));
+    assert.deepEqual((await verifikasi(buffer, "image/jpeg")).items, []);
   });
 
   it("mengirim multipart ke /baca-struk pada alamat yang diberikan", async () => {

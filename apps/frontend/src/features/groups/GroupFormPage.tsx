@@ -23,15 +23,16 @@ export default function GroupFormPage({
   const intentKey = useRef(crypto.randomUUID()); // satu niat = satu kunci
 
   useEffect(() => {
-    if (!isJoin) return;
     let cancelled = false;
     listPaymentMethods()
       .then((list) => {
         if (cancelled) return;
-        const hasTransfer = list.some(
-          (m) => m.isActive && (m.kind === "BANK" || m.kind === "EWALLET"),
+        // Bergabung butuh metode yang bisa menerima transfer; membuat grup cukup satu metode
+        // aktif apa pun (termasuk tunai), supaya penalang tahu cara menerima uang.
+        const ok = list.some((m) =>
+          m.isActive && (isJoin ? m.kind === "BANK" || m.kind === "EWALLET" : true),
         );
-        setNeedsMethod(!hasTransfer);
+        setNeedsMethod(!ok);
       })
       .catch(() => {});
     return () => {
@@ -49,13 +50,14 @@ export default function GroupFormPage({
       />
 
       <section className="group-form-wrap">
-        {isJoin && needsMethod ? (
+        {needsMethod ? (
           <div className="group-form-card">
             <span className="form-kicker">Langkah wajib</span>
             <h1>Tambahkan metode pembayaran dulu</h1>
             <p>
-              Sebelum bergabung, isi rekening bank atau e-wallet supaya anggota lain bisa mentransfer
-              ke kamu.
+              {isJoin
+                ? "Sebelum bergabung, isi rekening bank atau e-wallet supaya anggota lain bisa mentransfer ke kamu."
+                : "Sebelum membuat grup, pilih minimal satu metode pembayaran (bank, e-wallet, atau tunai) supaya anggota tahu cara membayar ke kamu."}
             </p>
             <button className="primary-button" type="button" onClick={onNeedMethod}>
               Tambah metode pembayaran

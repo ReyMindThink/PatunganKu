@@ -162,7 +162,8 @@ export default function ChatPage({
           <span className="chat-title">
             <strong>{group.name}</strong>
             <small>
-              {group.memberList.length} anggota, {roleLabels[group.role]}
+              {group.memberList.length > 0 ? `${group.memberList.length} anggota` : group.members},{" "}
+              {roleLabels[group.role]}
             </small>
           </span>
           {group.pendingTasks > 0 && (
@@ -218,12 +219,14 @@ export default function ChatPage({
                       <strong>{event.item.submittedBy}</strong> mengirim tagihan{" "}
                       <strong>{event.item.name}</strong> dengan total{" "}
                       <ChatAmount value={event.item.amount} /> ke <strong>{recipients}</strong>
-                      <ChatReceiptPreview
-                        src={event.item.imageUrl ?? "/assets/images/receipt-photo.png"}
-                        alt={`Foto nota ${event.item.name}`}
-                        actionLabel={`Buka detail transaksi ${event.item.name}`}
-                        onClick={() => onOpenTransaction(transaction)}
-                      />
+                      {event.item.imageUrl && (
+                        <ChatReceiptPreview
+                          src={event.item.imageUrl}
+                          alt={`Foto nota ${event.item.name}`}
+                          actionLabel={`Buka detail transaksi ${event.item.name}`}
+                          onClick={() => onOpenTransaction(transaction)}
+                        />
+                      )}
                     </div>
                     <ChatStatusReply tone={statusTone} status={status} />
                   </div>
@@ -273,6 +276,8 @@ export default function ChatPage({
               (item) => item.id === event.item.transactionId,
             );
             const transactionName = transaction?.name ?? "transaksi";
+            const complaintImage =
+              receiptSubmissions.find((r) => r.transactionId === event.item.transactionId)?.imageUrl ?? null;
             const status =
               event.item.status === "pending"
                 ? "Menunggu konfirmasi admin"
@@ -291,20 +296,17 @@ export default function ChatPage({
                     <strong>{event.item.submittedBy}</strong> mengajukan komplain untuk{" "}
                     <strong>{transaction?.name ?? "transaksi"}</strong>:
                     <p>{event.item.description}</p>
-                    <ChatReceiptPreview
-                      src="/assets/images/receipt-photo.png"
-                      alt={`Foto nota ${transactionName}`}
-                      actionLabel={`Buka detail transaksi ${transactionName}`}
-                      onClick={() => {
-                        if (transaction) onOpenTransaction(transaction);
-                        else {
-                          setSelectedReceipt({
-                            src: "/assets/images/receipt-photo.png",
-                            alt: `Foto nota ${transactionName}`,
-                          });
-                        }
-                      }}
-                    />
+                    {complaintImage && (
+                      <ChatReceiptPreview
+                        src={complaintImage}
+                        alt={`Foto nota ${transactionName}`}
+                        actionLabel={`Buka detail transaksi ${transactionName}`}
+                        onClick={() => {
+                          if (transaction) onOpenTransaction(transaction);
+                          else setSelectedReceipt({ src: complaintImage, alt: `Foto nota ${transactionName}` });
+                        }}
+                      />
+                    )}
                   </div>
                   <ChatStatusReply tone={statusTone} status={status} />
                 </div>
