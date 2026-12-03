@@ -27,11 +27,9 @@ export default function GroupFormPage({
     listPaymentMethods()
       .then((list) => {
         if (cancelled) return;
-        // Bergabung butuh metode yang bisa menerima transfer; membuat grup cukup satu metode
-        // aktif apa pun (termasuk tunai), supaya penalang tahu cara menerima uang.
-        const ok = list.some((m) =>
-          m.isActive && (isJoin ? m.kind === "BANK" || m.kind === "EWALLET" : true),
-        );
+        // Bergabung dan membuat grup sama-sama cukup dengan satu metode aktif apa pun
+        // (bank, e-wallet, atau tunai), supaya anggota tahu cara membayar ke kamu.
+        const ok = list.some((m) => m.isActive);
         setNeedsMethod(!ok);
       })
       .catch(() => {});
@@ -56,7 +54,7 @@ export default function GroupFormPage({
             <h1>Tambahkan metode pembayaran dulu</h1>
             <p>
               {isJoin
-                ? "Sebelum bergabung, isi rekening bank atau e-wallet supaya anggota lain bisa mentransfer ke kamu."
+                ? "Sebelum bergabung, pilih minimal satu metode pembayaran (bank, e-wallet, atau tunai) supaya anggota lain tahu cara membayar ke kamu."
                 : "Sebelum membuat grup, pilih minimal satu metode pembayaran (bank, e-wallet, atau tunai) supaya anggota tahu cara membayar ke kamu."}
             </p>
             <button className="primary-button" type="button" onClick={onNeedMethod}>
@@ -80,7 +78,7 @@ export default function GroupFormPage({
               try {
                 await onSave(value, intentKey.current);
               } catch (err) {
-                if (err instanceof ApiError && err.code === "transfer-method-required") {
+                if (err instanceof ApiError && err.code === "payment-method-required") {
                   setNeedsMethod(true);
                 } else {
                   setError(

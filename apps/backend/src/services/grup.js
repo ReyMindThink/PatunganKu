@@ -82,20 +82,20 @@ export function buatLayananGrup({ db, ledger, kode = buatKodeGrup, notifikasi = 
     return baris.map((b) => ({ user: { id: b.user.id, name: b.user.name }, role: b.role, joinedAt: b.joinedAt }));
   }
 
-  // K56: anggota baru wajib sudah punya metode pembayaran aktif yang bisa menerima transfer,
-  // supaya siapa pun yang berutang kepadanya tahu ke mana membayar. Pembuat grup tidak diperiksa
-  // di sini: dia baru menerima uang setelah menalangi, dan submit sudah memeriksanya (K26).
-  async function pastikanBisaDitransfer(tx, userId) {
-    const bisa = await tx.paymentMethod.count({ where: { userId, isActive: true, kind: { in: METODE_BAYAR.KIND_TRANSFER } } });
-    if (bisa === 0) {
-      throw new HttpError(409, "transfer-method-required", "Tambahkan metode pembayaran yang bisa menerima transfer (bank atau e-wallet) sebelum bergabung ke grup.");
+  // K56: anggota baru wajib sudah punya minimal satu metode pembayaran aktif (bank, e-wallet, atau
+  // tunai), supaya siapa pun yang berutang kepadanya tahu cara membayar. Pembuat grup tidak
+  // diperiksa di sini: dia baru menerima uang setelah menalangi, dan submit sudah memeriksanya (K26).
+  async function pastikanPunyaMetode(tx, userId) {
+    const ada = await tx.paymentMethod.count({ where: { userId, isActive: true } });
+    if (ada === 0) {
+      throw new HttpError(409, "payment-method-required", "Tambahkan minimal satu metode pembayaran aktif (bank, e-wallet, atau tunai) sebelum bergabung ke grup.");
     }
   }
 
   async function gabung(tx, userId, { code }) {
     const grup = await tx.group.findUnique({ where: { code }, select: { id: true, name: true } });
     if (grup === null) throw new HttpError(404, "not-found", "Kode grup tidak ditemukan.");
-    await pastikanBisaDitransfer(tx, userId);
+    await pastikanPunyaMetode(tx, userId);
     // Kunci baris Group (K33): update tanpa perubahan nilai menahan penggabung lain sampai
     // transaksi ini selesai, sehingga hitungan anggota di bawah tidak bisa dilampaui.
     await tx.group.update({ where: { id: grup.id }, data: { name: grup.name } });

@@ -375,7 +375,7 @@ Aturan tampilannya: **jangan pernah menampilkan `null` sebagai `0`.** `null` ber
 
 Kesepakatan kelompok: pengguna harus sudah mengisi metode pembayaran yang bisa ditransfer beserta nomor rekeningnya sebelum bisa bergabung.
 
-`POST /api/groups/join` menolak dengan 409 dan `code` bernilai `transfer-method-required` bila pengguna belum punya metode aktif berjenis `BANK` atau `EWALLET`. Metode `CASH` saja tidak cukup.
+`POST /api/groups/join` menolak dengan 409 dan `code` bernilai `payment-method-required` bila pengguna belum punya metode pembayaran aktif apa pun (`BANK`, `EWALLET`, atau `CASH`). Metode `CASH` saja sudah cukup.
 
 Yang perlu dibuat di layar: sebelum kolom kode grup bisa dikirim, periksa `GET /api/me/payment-methods`. Bila belum ada metode transfer, arahkan ke layar tambah metode pembayaran dulu. Tampilkan sebagai langkah yang memang harus dilalui, bukan sebagai pesan error.
 

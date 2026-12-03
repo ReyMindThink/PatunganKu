@@ -195,6 +195,9 @@ export default function TransactionDetailPage({
           <div>
             <h2>Ada masalah dengan struk ini?</h2>
             <p>Komplain akan dikirim ke admin untuk ditinjau.</p>
+            <p className="complaint-rule">
+              Hanya transaksi yang sudah dikonfirmasi admin yang dapat dikomplain.
+            </p>
           </div>
           {complaintSubmitted && (
             <div className="complaint-success" role="status">
@@ -240,6 +243,7 @@ export default function TransactionDetailPage({
             <button
               className="complaint-open-button"
               type="button"
+              disabled={detail !== null && detail.status !== "ACTIVE"}
               onClick={() => setIsComplaintOpen(true)}
             >
               Ajukan komplain untuk transaksi ini

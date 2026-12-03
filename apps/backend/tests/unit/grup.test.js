@@ -109,12 +109,12 @@ describe("layanan grup: buat dan gabung", () => {
     assert.equal(ambil(tx, "auditLog.create").length, 0);
   });
 
-  it("K56: gabung ditolak bila belum ada metode penerima transfer aktif, sebelum baris Group dikunci", async () => {
+  it("K56: gabung ditolak bila belum ada metode pembayaran aktif, sebelum baris Group dikunci", async () => {
     const tx = buatTx({ grup: { ABC234: { id: 7, name: "Kos" } }, metodeTransfer: 0 });
     const layanan = buatLayananGrup({ db: tx });
-    await assert.rejects(() => layanan.gabung(tx, 2, { code: "ABC234" }), galat(409, "transfer-method-required"));
+    await assert.rejects(() => layanan.gabung(tx, 2, { code: "ABC234" }), galat(409, "payment-method-required"));
     assert.deepEqual(tulis(tx), []);
-    assert.deepEqual(ambil(tx, "paymentMethod.count")[0].arg.where, { userId: 2, isActive: true, kind: { in: ["BANK", "EWALLET"] } });
+    assert.deepEqual(ambil(tx, "paymentMethod.count")[0].arg.where, { userId: 2, isActive: true });
   });
 
   it("gabung: urutan baca grup, kunci baris Group, baca keanggotaan, hitung ACTIVE, lalu sisipkan", async () => {
