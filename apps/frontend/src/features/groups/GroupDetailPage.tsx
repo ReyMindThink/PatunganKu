@@ -46,9 +46,6 @@ function initials(name: string) {
     .join("");
 }
 
-// Kartu tugas karangan dimatikan; disambungkan ke backend di langkah transaksi, pelunasan, dan komplain.
-const MOCK_TASK_CARDS: boolean = false;
-
 type TaskFilter = "all" | "approval" | "complaint" | "payment";
 
 export default function GroupDetail({
@@ -59,7 +56,6 @@ export default function GroupDetail({
   onOpenTransaction,
   onRename,
   onUpdateMemberRole,
-  onResolveTask,
   receiptSubmissions,
   onResolveReceiptTask,
   paymentSubmissions,
@@ -67,6 +63,7 @@ export default function GroupDetail({
   transactions,
   complaints,
   onResolveComplaintTask,
+  onCancelPayment,
   onGroupChanged,
 }: {
   group: Group;
@@ -76,14 +73,14 @@ export default function GroupDetail({
   onOpenTransaction: (transaction: Transaction) => void;
   onRename: (name: string) => void;
   onUpdateMemberRole: (memberId: string, role: "ADMIN" | "MEMBER") => void;
-  onResolveTask: () => void;
   receiptSubmissions: ReceiptSubmission[];
-  onResolveReceiptTask: (id: number, status: "approved" | "rejected") => void;
+  onResolveReceiptTask: (id: number, status: "approved" | "rejected") => Promise<void>;
   paymentSubmissions: PaymentSubmission[];
-  onResolvePaymentTask: (id: number, status: "confirmed" | "rejected") => void;
+  onResolvePaymentTask: (id: number, status: "confirmed" | "rejected", reason?: string) => Promise<void>;
   transactions: Transaction[];
   complaints: TransactionComplaint[];
-  onResolveComplaintTask: (id: number, status: "accepted" | "rejected") => void;
+  onResolveComplaintTask: (id: number, status: "accepted" | "rejected", reason?: string) => Promise<void>;
+  onCancelPayment: (id: number) => Promise<void>;
   onGroupChanged: (left?: boolean) => Promise<void>;
 }) {
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
@@ -96,7 +93,6 @@ export default function GroupDetail({
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftName, setDraftName] = useState(group.name);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [pendingTasks, setPendingTasks] = useState(group.pendingTasks);
   const [activeMonth, setActiveMonth] = useState(monthNames[currentMonth]);
   const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
   const [openReceiptSubmissionId, setOpenReceiptSubmissionId] = useState<number | null>(
@@ -104,8 +100,7 @@ export default function GroupDetail({
   );
   const [openComplaintId, setOpenComplaintId] = useState<number | null>(null);
   const [openPaymentSubmissionId, setOpenPaymentSubmissionId] = useState<number | null>(null);
-  const [isApprovalOpen, setIsApprovalOpen] = useState(false);
-  const [approvalResolved, setApprovalResolved] = useState(false);
+  const [decisionReason, setDecisionReason] = useState("");
   const [taskPhoto, setTaskPhoto] = useState<{ src: string; alt: string } | null>(null);
   const monthTabsRef = useRef<HTMLDivElement>(null);
   const [detail, setDetail] = useState<GroupDetailData | null>(null);
@@ -313,42 +308,33 @@ export default function GroupDetail({
 
   const visibleTransactions = transactions.filter((transaction) => transaction.month === activeMonth);
   const pendingReceiptSubmissions = receiptSubmissions.filter(
-    (receipt) => receipt.groupId === group.id && receipt.status === "pending",
+    (receipt) => receipt.groupId === group.id && receipt.status === "pending" && receipt.canVote === true,
   );
   const pendingComplaints = complaints.filter(
     (complaint) => complaint.groupId === group.id && complaint.status === "pending",
   );
   const pendingPaymentSubmissions = paymentSubmissions.filter(
-    (payment) => payment.groupId === group.id && payment.status === "pending",
+    (payment) =>
+      payment.groupId === group.id &&
+      payment.status === "pending" &&
+      myId !== null &&
+      payment.receiverId === myId,
   );
-  const otherPendingTasks = Math.max(
-    0,
-    pendingTasks -
-      pendingReceiptSubmissions.length -
-      pendingComplaints.length -
-      pendingPaymentSubmissions.length,
+  const myWaitingPayments = paymentSubmissions.filter(
+    (payment) =>
+      payment.groupId === group.id &&
+      payment.status === "pending" &&
+      myId !== null &&
+      payment.senderId === myId,
   );
   const showReceiptSubmissionTask =
-    canManage &&
-    MOCK_TASK_CARDS && pendingReceiptSubmissions.length > 0 &&
-    (taskFilter === "all" || taskFilter === "approval");
+    pendingReceiptSubmissions.length > 0 && (taskFilter === "all" || taskFilter === "approval");
   const showComplaintTasks =
-    canManage &&
-    MOCK_TASK_CARDS && pendingComplaints.length > 0 &&
-    (taskFilter === "all" || taskFilter === "complaint");
-  const showApprovalTask =
-    canManage &&
-    !approvalResolved &&
-    MOCK_TASK_CARDS && otherPendingTasks > 0 &&
-    (taskFilter === "all" || taskFilter === "approval");
+    canManage && pendingComplaints.length > 0 && (taskFilter === "all" || taskFilter === "complaint");
   const showPaymentTasks =
-    MOCK_TASK_CARDS && pendingPaymentSubmissions.length > 0 &&
-    (taskFilter === "all" || taskFilter === "payment");
+    pendingPaymentSubmissions.length > 0 && (taskFilter === "all" || taskFilter === "payment");
   const hasVisibleTasks =
-    showReceiptSubmissionTask ||
-    showComplaintTasks ||
-    showApprovalTask ||
-    showPaymentTasks;
+    showReceiptSubmissionTask || showComplaintTasks || showPaymentTasks || myWaitingPayments.length > 0;
   const taskFilters: { id: TaskFilter; label: string }[] = canManage
     ? [
         { id: "all", label: "Semua" },
@@ -363,7 +349,6 @@ export default function GroupDetail({
 
   useEffect(() => {
     setDraftName(group.name);
-    setPendingTasks(group.pendingTasks);
     const tabs = monthTabsRef.current;
     if (tabs) tabs.scrollLeft = tabs.scrollWidth;
   }, [group.id, group.name, group.pendingTasks, group.createdMonth, currentMonth]);
@@ -692,24 +677,6 @@ export default function GroupDetail({
               <h2>Perlu tindakan</h2>
               {tasks === null && !tasksFailed && <small>Memuat tugas...</small>}
               {tasksFailed && <small>Gagal memuat tugas. Coba buka ulang tab ini.</small>}
-              {tasks &&
-                [
-                  { key: "approval", label: "Persetujuan tagihan", text: tasks.approvalsToVote + " menunggu suaramu", show: tasks.approvalsToVote > 0 },
-                  { key: "admin", label: "Menunggu admin", text: tasks.transactionsAwaitingAdmin + " tagihan menunggu keputusan admin", show: tasks.isAdmin && tasks.transactionsAwaitingAdmin > 0 },
-                  { key: "complaint", label: "Komplain", text: tasks.complaintsOpen + " komplain terbuka", show: tasks.complaintsOpen > 0 },
-                  { key: "payment", label: "Pelunasan masuk", text: tasks.incomingPayments.pending + " menunggu konfirmasi · " + formatRupiah(tasks.incomingPayments.total), show: tasks.incomingPayments.pending > 0 },
-                ]
-                  .filter((row) => row.show)
-                  .map((row) => (
-                    <article className="task-card" key={row.key}>
-                      <div className="task-summary">
-                        <span>
-                          <span className="status-pill">{row.label}</span>
-                          <strong>{row.text}</strong>
-                        </span>
-                      </div>
-                    </article>
-                  ))}
               <nav className="task-filters" aria-label="Filter tugas" style={{ display: "none" }}>
                 {taskFilters.map((filter) => (
                   <button
@@ -723,16 +690,10 @@ export default function GroupDetail({
                   </button>
                 ))}
               </nav>
-              {!hasVisibleTasks && tasks !== null && realPendingTasks === 0 && (
+              {!hasVisibleTasks && (
                 <div className="empty-state">
-                  <strong>
-                    {pendingTasks === 0 ? "Semua tugas selesai" : "Tidak ada tugas pada filter ini"}
-                  </strong>
-                  <p>
-                    {pendingTasks === 0
-                      ? "Tidak ada tagihan atau pelunasan yang menunggu persetujuan"
-                      : "Pilih kategori lain untuk melihat tugas yang tersedia"}
-                  </p>
+                  <strong>Semua tugas selesai</strong>
+                  <p>Tidak ada tagihan, komplain, atau pelunasan yang menunggu tindakanmu</p>
                 </div>
               )}
               {showReceiptSubmissionTask &&
@@ -833,19 +794,19 @@ export default function GroupDetail({
                           <div className="task-actions">
                             <button
                               className="secondary-action"
-                              onClick={() => {
-                                onResolveReceiptTask(receipt.id, "rejected");
-                                setPendingTasks((value) => Math.max(0, value - 1));
-                              }}
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(() => onResolveReceiptTask(receipt.id, "rejected"), "Gagal mengirim suara.")
+                              }
                             >
                               Tolak
                             </button>
                             <button
                               className="solid-action"
-                              onClick={() => {
-                                onResolveReceiptTask(receipt.id, "approved");
-                                setPendingTasks((value) => Math.max(0, value - 1));
-                              }}
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(() => onResolveReceiptTask(receipt.id, "approved"), "Gagal mengirim suara.")
+                              }
                             >
                               Setujui
                             </button>
@@ -895,22 +856,36 @@ export default function GroupDetail({
                               Lihat transaksi dan struk
                             </button>
                           )}
+                          <label className="decision-reason">
+                            <span>Alasan keputusan (wajib bila komplain diterima)</span>
+                            <textarea
+                              value={decisionReason}
+                              maxLength={500}
+                              onChange={(event) => setDecisionReason(event.target.value)}
+                            />
+                          </label>
                           <div className="task-actions">
                             <button
                               className="secondary-action"
-                              onClick={() => {
-                                onResolveComplaintTask(complaint.id, "rejected");
-                                setPendingTasks((value) => Math.max(0, value - 1));
-                              }}
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(async () => {
+                                  await onResolveComplaintTask(complaint.id, "rejected", decisionReason.trim());
+                                  setDecisionReason("");
+                                }, "Gagal memutuskan komplain.")
+                              }
                             >
                               Tolak komplain
                             </button>
                             <button
                               className="solid-action"
-                              onClick={() => {
-                                onResolveComplaintTask(complaint.id, "accepted");
-                                setPendingTasks((value) => Math.max(0, value - 1));
-                              }}
+                              disabled={busy || !decisionReason.trim()}
+                              onClick={() =>
+                                void runAction(async () => {
+                                  await onResolveComplaintTask(complaint.id, "accepted", decisionReason.trim());
+                                  setDecisionReason("");
+                                }, "Gagal memutuskan komplain.")
+                              }
                             >
                               Terima komplain
                             </button>
@@ -920,73 +895,6 @@ export default function GroupDetail({
                     </article>
                   );
                 })}
-              {showApprovalTask && (
-                <article className={`task-card approval-task ${isApprovalOpen ? "is-open" : ""}`}>
-                  <button className="task-summary" onClick={() => setIsApprovalOpen((open) => !open)}>
-                    <span>
-                      <span className="status-pill">Persetujuan tagihan</span>
-                      <strong>Sewa Motor · Rp240.000</strong>
-                      <small>Diajukan Bintang Khalifa</small>
-                    </span>
-                    <span className="task-toggle">
-                      <Icon name={isApprovalOpen ? "minus" : "plus"} size={16} />
-                    </span>
-                  </button>
-                  {isApprovalOpen && (
-                    <div className="task-review">
-                      <button
-                        type="button"
-                        className="task-image-button"
-                        aria-label="Buka foto struk Sewa Motor"
-                        onClick={() =>
-                          setTaskPhoto({
-                            src: "/assets/images/receipt-photo.png",
-                            alt: "Foto struk Sewa Motor",
-                          })
-                        }
-                      >
-                        <img src="/assets/images/receipt-photo.png" alt="Foto struk Sewa Motor" />
-                      </button>
-                      <dl>
-                        <div>
-                          <dt>Penalang</dt>
-                          <dd>Bintang Khalifa</dd>
-                        </div>
-                        <div>
-                          <dt>Tanggal</dt>
-                          <dd>10 Des 2026</dd>
-                        </div>
-                        <div>
-                          <dt>Tagihan per anggota</dt>
-                          <dd className="amount-mono">Rp80.000</dd>
-                        </div>
-                      </dl>
-                      <div className="task-actions">
-                        <button
-                          className="secondary-action"
-                          onClick={() => {
-                            setApprovalResolved(true);
-                            setPendingTasks((value) => Math.max(0, value - 1));
-                            onResolveTask();
-                          }}
-                        >
-                          Tolak
-                        </button>
-                        <button
-                          className="solid-action"
-                          onClick={() => {
-                            setApprovalResolved(true);
-                            setPendingTasks((value) => Math.max(0, value - 1));
-                            onResolveTask();
-                          }}
-                        >
-                          Setujui
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </article>
-              )}
               {showPaymentTasks &&
                 pendingPaymentSubmissions.map((payment) => {
                   const isOpen = openPaymentSubmissionId === payment.id;
@@ -1017,23 +925,25 @@ export default function GroupDetail({
                       </button>
                       {isOpen && (
                         <div className="task-review">
-                          <button
-                            type="button"
-                            className="task-image-button"
-                            aria-label={`Buka bukti pelunasan dari ${payment.submittedBy}`}
-                            onClick={() =>
-                              setTaskPhoto({
-                                src: payment.imageUrl,
-                                alt: `Bukti pelunasan dari ${payment.submittedBy}`,
-                              })
-                            }
-                          >
-                            <img
-                              className="payment-proof-full"
-                              src={payment.imageUrl}
-                              alt={`Bukti pelunasan dari ${payment.submittedBy}`}
-                            />
-                          </button>
+                          {payment.imageUrl && (
+                            <button
+                              type="button"
+                              className="task-image-button"
+                              aria-label={`Buka bukti pelunasan dari ${payment.submittedBy}`}
+                              onClick={() =>
+                                setTaskPhoto({
+                                  src: payment.imageUrl ?? "",
+                                  alt: `Bukti pelunasan dari ${payment.submittedBy}`,
+                                })
+                              }
+                            >
+                              <img
+                                className="payment-proof-full"
+                                src={payment.imageUrl}
+                                alt={`Bukti pelunasan dari ${payment.submittedBy}`}
+                              />
+                            </button>
+                          )}
                           <dl>
                             <div>
                               <dt>Pengirim</dt>
@@ -1054,22 +964,33 @@ export default function GroupDetail({
                               <dd>{payment.method}</dd>
                             </div>
                           </dl>
+                          <label className="decision-reason">
+                            <span>Alasan penolakan (wajib bila ditolak)</span>
+                            <textarea
+                              value={decisionReason}
+                              maxLength={500}
+                              onChange={(event) => setDecisionReason(event.target.value)}
+                            />
+                          </label>
                           <div className="task-actions">
                             <button
                               className="secondary-action"
-                              onClick={() => {
-                                setPendingTasks((value) => Math.max(0, value - 1));
-                                onResolvePaymentTask(payment.id, "rejected");
-                              }}
+                              disabled={busy || !decisionReason.trim()}
+                              onClick={() =>
+                                void runAction(async () => {
+                                  await onResolvePaymentTask(payment.id, "rejected", decisionReason.trim());
+                                  setDecisionReason("");
+                                }, "Gagal menolak pelunasan.")
+                              }
                             >
                               Tolak
                             </button>
                             <button
                               className="solid-action"
-                              onClick={() => {
-                                setPendingTasks((value) => Math.max(0, value - 1));
-                                onResolvePaymentTask(payment.id, "confirmed");
-                              }}
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(() => onResolvePaymentTask(payment.id, "confirmed"), "Gagal mengonfirmasi pelunasan.")
+                              }
                             >
                               Konfirmasi
                             </button>
@@ -1079,6 +1000,30 @@ export default function GroupDetail({
                     </article>
                   );
                 })}
+              {myWaitingPayments.map((payment) => (
+                <article className="task-card" key={`waiting-${payment.id}`}>
+                  <div className="task-summary">
+                    <span>
+                      <span className="status-pill">Pelunasan menunggu</span>
+                      <strong>
+                        Rp{payment.amount.toLocaleString("id-ID")} ke {payment.recipientName}
+                      </strong>
+                      <small>Menunggu konfirmasi penerima</small>
+                    </span>
+                  </div>
+                  <div className="task-actions">
+                    <button
+                      className="secondary-action"
+                      disabled={busy}
+                      onClick={() =>
+                        void runAction(() => onCancelPayment(payment.id), "Gagal membatalkan pelunasan.")
+                      }
+                    >
+                      Batalkan
+                    </button>
+                  </div>
+                </article>
+              ))}
             </section>
           )}
         </div>

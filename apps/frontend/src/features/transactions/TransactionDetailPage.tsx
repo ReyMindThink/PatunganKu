@@ -1,76 +1,113 @@
 import { useEffect, useState } from "react";
 import { Page, PageHeader } from "@/components/layout";
+import { getReceiptItems, getTransaction, receiptImageUrl } from "@/api/transactions";
+import type { ApiTransaction } from "@/api/transactions";
+import { toTransaction } from "@/api/feed";
 import type { Transaction } from "@/types";
+import type { ReceiptItems } from "@/types/api";
 import "./TransactionDetailPage.css";
 
+function formatDate(iso?: string) {
+  if (!iso) return "";
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(iso));
+}
+
 export default function TransactionDetailPage({
+  groupId,
   transaction,
-  canManage,
   onBack,
   onPay,
   onSubmitComplaint,
-  onUpdateTransaction,
 }: {
+  groupId: number;
   transaction: Transaction;
-  canManage: boolean;
   onBack: () => void;
   onPay: () => void;
-  onSubmitComplaint: (description: string) => void;
-  onUpdateTransaction: (transaction: Transaction) => void;
+  onSubmitComplaint: (description: string) => Promise<void>;
 }) {
   const [isPhotoOpen, setIsPhotoOpen] = useState(false);
   const [isComplaintOpen, setIsComplaintOpen] = useState(false);
   const [complaintDescription, setComplaintDescription] = useState("");
   const [complaintSubmitted, setComplaintSubmitted] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
-  const [draft, setDraft] = useState(transaction);
-  const canEdit = canManage && transaction.status !== "Menunggu";
-  const itemTotal = draft.items.reduce((total, item) => total + item.price, 0);
-  const splitTotal = draft.splits.reduce((total, split) => total + split.amount, 0);
-  const amountsAreValid = itemTotal === draft.amount && splitTotal === draft.amount;
+  const [complaintError, setComplaintError] = useState("");
+  const [sending, setSending] = useState(false);
+  const [detail, setDetail] = useState<ApiTransaction | null>(null);
+  const [itemsData, setItemsData] = useState<ReceiptItems | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
-    setDraft(transaction);
-    setIsEditing(false);
+    let cancelled = false;
+    let blob: string | null = null;
+    setDetail(null);
+    setItemsData(null);
+    setPhoto(null);
+    setLoadFailed(false);
     setIsComplaintOpen(false);
     setComplaintSubmitted(false);
-  }, [transaction]);
+    getTransaction(groupId, transaction.id)
+      .then((data) => {
+        if (!cancelled) setDetail(data);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true);
+      });
+    getReceiptItems(groupId, transaction.id)
+      .then((data) => {
+        if (!cancelled) setItemsData(data);
+      })
+      .catch(() => {});
+    receiptImageUrl(groupId, transaction.id)
+      .then((url) => {
+        if (cancelled) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        blob = url;
+        setPhoto(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (blob) URL.revokeObjectURL(blob);
+    };
+  }, [groupId, transaction.id]);
 
-  function submitComplaint(event: React.FormEvent) {
+  const shown = detail ? toTransaction(detail) : transaction;
+  const splits = shown.splits;
+  const items = itemsData?.items ?? [];
+  const receipt = detail?.receipt ?? null;
+
+  async function submitComplaint(event: React.FormEvent) {
     event.preventDefault();
     const description = complaintDescription.trim();
     if (!description) return;
-    onSubmitComplaint(description);
-    setComplaintSubmitted(true);
-    setComplaintDescription("");
-    setIsComplaintOpen(false);
-  }
-
-  function saveTransaction(event: React.FormEvent) {
-    event.preventDefault();
-    if (!draft.name.trim()) return;
-    onUpdateTransaction({
-      ...draft,
-      name: draft.name.trim(),
-      amount: Math.max(0, draft.amount),
-      items: draft.items.map((item) => ({
-        ...item,
-        name: item.name.trim(),
-        price: Math.max(0, item.price),
-      })),
-      splits: draft.splits.map((split) => ({
-        ...split,
-        amount: Math.max(0, split.amount),
-      })),
-    });
-    setIsEditing(false);
+    setSending(true);
+    setComplaintError("");
+    try {
+      await onSubmitComplaint(description);
+      setComplaintSubmitted(true);
+      setComplaintDescription("");
+      setIsComplaintOpen(false);
+    } catch (e) {
+      setComplaintError(e instanceof Error ? e.message : "Komplain gagal dikirim. Coba lagi.");
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
     <Page>
       <PageHeader
         title="Detail transaksi"
-        subtitle="12 Desember 2026 · 10.24"
+        subtitle={formatDate(shown.createdAt)}
         backLabel="Kembali ke transaksi"
         onBack={onBack}
       />
@@ -78,218 +115,81 @@ export default function TransactionDetailPage({
       <section className="page-card transaction-detail-content">
         <div className="transaction-title">
           <div>
-            <span className="detail-status">{transaction.status}</span>
-            <h1>{transaction.name}</h1>
-            <p>{transaction.detail}</p>
+            <span className="detail-status">{shown.status}</span>
+            <h1>{shown.name}</h1>
+            <p>{shown.detail}</p>
           </div>
-          <strong className="amount-mono">Rp{transaction.amount.toLocaleString("id-ID")}</strong>
+          <strong className="amount-mono">Rp{shown.amount.toLocaleString("id-ID")}</strong>
         </div>
 
-        {canEdit && !isEditing && (
-          <button
-            className="edit-transaction-button"
-            type="button"
-            onClick={() => setIsEditing(true)}
-          >
-            Edit detail transaksi
+        {loadFailed && (
+          <div className="edit-transaction-note" role="alert">
+            Rincian transaksi tidak dapat dimuat. Coba buka ulang halaman ini.
+          </div>
+        )}
+
+        {receipt && receipt.decision !== "VERIFIED" && receipt.reasonText && (
+          <div className="edit-transaction-note" role="status">
+            Verifikasi AI: {receipt.reasonText}
+          </div>
+        )}
+        {receipt?.warnings.some((w) => w.code === "amount-differs") && (
+          <div className="edit-transaction-note" role="status">
+            Total pada struk (Rp{receipt.detected.total?.toLocaleString("id-ID")}) berbeda dari
+            nominal transaksi.
+          </div>
+        )}
+
+        {photo && (
+          <button className="receipt-preview" type="button" onClick={() => setIsPhotoOpen(true)}>
+            <img src={photo} alt={`Foto struk ${shown.name}`} />
+            <span>
+              <strong>Foto struk</strong>
+              <small>Ketuk untuk memperbesar</small>
+            </span>
           </button>
         )}
 
-        {canManage && transaction.status === "Menunggu" && (
-          <div className="edit-transaction-note" role="status">
-            Detail transaksi bisa diedit setelah disetujui admin.
-          </div>
+        {items.length > 0 && (
+          <section className="detail-block">
+            <h2>Item struk</h2>
+            {items.map((item, index) => (
+              <div key={`${item.name}-${index}`}>
+                <span>
+                  {item.qty} × {item.name}
+                </span>
+                <strong className="amount-mono">Rp{item.subtotal.toLocaleString("id-ID")}</strong>
+              </div>
+            ))}
+            {itemsData && itemsData.difference !== 0 && (
+              <small>
+                Selisih Rp{itemsData.difference.toLocaleString("id-ID")} antara total dan jumlah
+                item (pajak, diskon, atau pembulatan).
+              </small>
+            )}
+          </section>
         )}
 
-        <button className="receipt-preview" type="button" onClick={() => setIsPhotoOpen(true)}>
-          <img src="/assets/images/receipt-photo.png" alt={`Foto struk ${transaction.name}`} />
-          <span>
-            <strong>Foto struk</strong>
-            <small>Ketuk untuk memperbesar</small>
-          </span>
-        </button>
-
-        {isEditing ? (
-          <form className="transaction-edit-form" onSubmit={saveTransaction}>
-            <label>
-              Nama transaksi
-              <input
-                value={draft.name}
-                maxLength={100}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, name: event.target.value }))
-                }
-              />
-            </label>
-
-            <section className="transaction-edit-section">
-              <h2>Item struk</h2>
-              <div className="transaction-item-edit-head" aria-hidden="true">
-                <span>Jumlah</span>
-                <span>Nama item</span>
-                <span>Harga</span>
+        <section className="detail-block">
+          <h2>Pembagian tagihan</h2>
+          {splits.length > 0 ? (
+            splits.map((split) => (
+              <div key={split.userId ?? split.memberName}>
+                <span>{split.memberName}</span>
+                <strong className="amount-mono">Rp{split.amount.toLocaleString("id-ID")}</strong>
               </div>
-              {draft.items.map((item, index) => (
-                <div className="transaction-item-edit-row" key={item.id}>
-                  <input
-                    aria-label={`Jumlah ${item.name}`}
-                    value={item.quantity}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        items: current.items.map((currentItem, itemIndex) =>
-                          itemIndex === index
-                            ? { ...currentItem, quantity: event.target.value }
-                            : currentItem,
-                        ),
-                      }))
-                    }
-                  />
-                  <input
-                    aria-label={`Nama item ${index + 1}`}
-                    value={item.name}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        items: current.items.map((currentItem, itemIndex) =>
-                          itemIndex === index
-                            ? { ...currentItem, name: event.target.value }
-                            : currentItem,
-                        ),
-                      }))
-                    }
-                  />
-                  <input
-                    aria-label={`Harga ${item.name}`}
-                    type="number"
-                    min={0}
-                    value={item.price}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        items: current.items.map((currentItem, itemIndex) =>
-                          itemIndex === index
-                            ? { ...currentItem, price: Number(event.target.value) || 0 }
-                            : currentItem,
-                        ),
-                      }))
-                    }
-                  />
-                </div>
-              ))}
-              <div
-                className={`transaction-edit-validation ${itemTotal === draft.amount ? "is-valid" : "is-error"}`}
-              >
-                Jumlah item Rp{itemTotal.toLocaleString("id-ID")} · Total transaksi Rp
-                {draft.amount.toLocaleString("id-ID")}
-              </div>
-            </section>
-
-            <label>
-              Total transaksi
-              <input
-                type="number"
-                min={0}
-                value={draft.amount}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    amount: Number(event.target.value) || 0,
-                  }))
-                }
-              />
-            </label>
-
-            <section className="transaction-edit-section">
-              <h2>Pembagian tagihan</h2>
-              {draft.splits.map((split, index) => (
-                <label className="transaction-split-edit-row" key={split.memberName}>
-                  <span>{split.memberName}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    aria-label={`Tagihan ${split.memberName}`}
-                    value={split.amount}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        splits: current.splits.map((currentSplit, splitIndex) =>
-                          splitIndex === index
-                            ? { ...currentSplit, amount: Number(event.target.value) || 0 }
-                            : currentSplit,
-                        ),
-                      }))
-                    }
-                  />
-                </label>
-              ))}
-              <div
-                className={`transaction-edit-validation ${splitTotal === draft.amount ? "is-valid" : "is-error"}`}
-              >
-                Total pembagian Rp{splitTotal.toLocaleString("id-ID")} · Total transaksi Rp
-                {draft.amount.toLocaleString("id-ID")}
-              </div>
-            </section>
-
-            <div className="transaction-edit-actions">
-              <button
-                className="secondary-action"
-                type="button"
-                onClick={() => {
-                  setDraft(transaction);
-                  setIsEditing(false);
-                }}
-              >
-                Batal
-              </button>
-              <button
-                className="solid-action"
-                type="submit"
-                disabled={!draft.name.trim() || !amountsAreValid}
-              >
-                Simpan perubahan
-              </button>
+            ))
+          ) : detail?.myShare ? (
+            <div>
+              <span>Bagian saya</span>
+              <strong className="amount-mono">
+                Rp{detail.myShare.amount.toLocaleString("id-ID")}
+              </strong>
             </div>
-          </form>
-        ) : (
-          <>
-            <section className="detail-block">
-              <h2>Item struk</h2>
-              {transaction.items.map((item) => (
-                <div key={item.id}>
-                  <span>
-                    {item.quantity} × {item.name}
-                  </span>
-                  <strong className="amount-mono">Rp{item.price.toLocaleString("id-ID")}</strong>
-                </div>
-              ))}
-            </section>
-
-            <section className="detail-block">
-              <h2>Pembagian tagihan</h2>
-              {transaction.splits.map((split) => (
-                <div key={split.memberName}>
-                  <span>{split.memberName}</span>
-                  <strong className="amount-mono">
-                    Rp{split.amount.toLocaleString("id-ID")}
-                  </strong>
-                </div>
-              ))}
-            </section>
-
-            <section className="detail-block">
-              <h2>Status pembayaran</h2>
-              <div>
-                <span>Aqidatul Izzah</span>
-                <b className="positive">Lunas</b>
-              </div>
-              <div>
-                <span>Rasyid Rayhan</span>
-                <b className="negative">Belum bayar</b>
-              </div>
-            </section>
-          </>
-        )}
+          ) : (
+            <small>Rincian pembagian belum tersedia.</small>
+          )}
+        </section>
 
         <section className="complaint-entry">
           <div>
@@ -298,21 +198,27 @@ export default function TransactionDetailPage({
           </div>
           {complaintSubmitted && (
             <div className="complaint-success" role="status">
-              Komplain untuk {transaction.name} sudah dikirim ke tugas admin.
+              Komplain untuk {shown.name} sudah dikirim ke tugas admin.
             </div>
           )}
           {isComplaintOpen ? (
-            <form className="complaint-form" onSubmit={submitComplaint}>
+            <form className="complaint-form" onSubmit={(event) => void submitComplaint(event)}>
               <label htmlFor="complaint-description">Jelaskan komplain secara detail</label>
               <textarea
                 id="complaint-description"
                 value={complaintDescription}
-                maxLength={1200}
+                maxLength={500}
+                minLength={5}
                 required
                 onChange={(event) => setComplaintDescription(event.target.value)}
                 placeholder="Tuliskan bagian struk atau pembagian yang ingin dikomplain..."
               />
-              <small>{complaintDescription.length}/1200 karakter</small>
+              <small>{complaintDescription.length}/500 karakter</small>
+              {complaintError && (
+                <div className="complaint-error" role="alert">
+                  {complaintError}
+                </div>
+              )}
               <div className="complaint-actions">
                 <button
                   className="secondary-action"
@@ -321,8 +227,12 @@ export default function TransactionDetailPage({
                 >
                   Batal
                 </button>
-                <button className="solid-action" type="submit" disabled={!complaintDescription.trim()}>
-                  Kirim komplain
+                <button
+                  className="solid-action"
+                  type="submit"
+                  disabled={complaintDescription.trim().length < 5 || sending}
+                >
+                  {sending ? "Mengirim..." : "Kirim komplain"}
                 </button>
               </div>
             </form>
@@ -337,20 +247,18 @@ export default function TransactionDetailPage({
           )}
         </section>
 
-        {!isEditing && (
-          <button className="primary-button detail-pay-button" onClick={onPay}>
-            Lihat pelunasan
-          </button>
-        )}
+        <button className="primary-button detail-pay-button" onClick={onPay}>
+          Lihat pelunasan
+        </button>
       </section>
 
-      {isPhotoOpen && (
+      {isPhotoOpen && photo && (
         <button
           className="photo-lightbox"
           onClick={() => setIsPhotoOpen(false)}
           aria-label="Tutup foto"
         >
-          <img src="/assets/images/receipt-photo.png" alt={`Foto struk ${transaction.name} diperbesar`} />
+          <img src={photo} alt={`Foto struk ${shown.name} diperbesar`} />
           <span>Ketuk di mana saja untuk menutup</span>
         </button>
       )}

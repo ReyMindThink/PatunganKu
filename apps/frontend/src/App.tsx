@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { logout as apiLogout } from "@/api/auth";
+import { cancelPayment, confirmPayment, createPayment, rejectPayment } from "@/api/payments";
+import { voteApproval } from "@/api/approvals";
+import { createComplaint, decideComplaint } from "@/api/complaints";
 import { api, getSession, setUnauthorizedHandler } from "@/api/client";
-import { createGroup, joinGroup as joinGroupApi, listGroupsWithTasks } from "@/api/groups";
+import { loadGroupFeed } from "@/api/feed";
+import { createGroup, joinGroup as joinGroupApi, listGroupsWithTasks, listMembers } from "@/api/groups";
+import {
+  createTransaction,
+  getReceiptItems,
+  patchTransaction,
+  saveReceiptItems,
+  submitTransaction,
+  uploadReceipt,
+  verifyReceipt,
+} from "@/api/transactions";
 import type { ApiUser } from "@/types/api";
 import { DesktopWelcome, Sidebar } from "@/components/layout";
-import {
-  currentUser,
-  initialGroups,
-  initialPaymentSubmissions,
-  initialReceiptSubmissions,
-  initialTransactionComplaints,
-  transactions as initialTransactions,
-} from "@/data/mockData";
 import AuthPage from "@/features/auth";
 import ChatPage from "@/features/chat";
 import { GroupDetailPage, GroupFormPage, HomePage } from "@/features/groups";
@@ -25,43 +30,57 @@ import type {
   PaymentDraft,
   PaymentSubmission,
   PushDirection,
+  ReceiptDraft,
   ReceiptSubmission,
+  ReviewPayload,
   Route,
   Transaction,
   TransactionComplaint,
 } from "@/types";
 import "./App.css";
 
+// Pengganti sementara sebelum pengguna memilih grup; layar yang memakainya baru bisa dibuka setelah grup dipilih.
+const NO_GROUP: Group = {
+  id: 0,
+  name: "",
+  members: "",
+  memberList: [],
+  balance: 0,
+  role: "MEMBER",
+  pendingTasks: 0,
+  createdMonth: new Date().getMonth(),
+};
+
 export default function App() {
   const [route, setRoute] = useState<Route>(() => (getSession() ? "home" : "auth"));
   const [direction, setDirection] = useState<PushDirection>("none");
   const [transitionKey, setTransitionKey] = useState(0);
   const [groups, setGroups] = useState<Group[]>([]);
-  const [selectedGroup, setSelectedGroup] = useState(initialGroups[0]);
-  const [userName, setUserName] = useState(currentUser.name);
+  const [selectedGroup, setSelectedGroup] = useState<Group>(NO_GROUP);
+  const [userName, setUserName] = useState("");
+  const [meId, setMeId] = useState<number | null>(null);
   const [tab, setTab] = useState<GroupTab>("transaksi");
   const [paymentUploaded, setPaymentUploaded] = useState(false);
-  const [receiptVerificationFailed, setReceiptVerificationFailed] = useState(false);
-  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(null);
-  const [receiptSubmissions, setReceiptSubmissions] = useState(initialReceiptSubmissions);
-  const [transactionRecords, setTransactionRecords] = useState(initialTransactions);
-  const [transactionComplaints, setTransactionComplaints] = useState(
-    initialTransactionComplaints,
-  );
-  const [paymentSubmissions, setPaymentSubmissions] = useState(initialPaymentSubmissions);
+  const [receiptDraft, setReceiptDraft] = useState<ReceiptDraft | null>(null);
+  const [groupMembers, setGroupMembers] = useState<{ id: number; name: string }[]>([]);
+  const [receiptSubmissions, setReceiptSubmissions] = useState<ReceiptSubmission[]>([]);
+  const [transactionRecords, setTransactionRecords] = useState<Transaction[]>([]);
+  const [transactionComplaints, setTransactionComplaints] = useState<TransactionComplaint[]>([]);
+  const [paymentSubmissions, setPaymentSubmissions] = useState<PaymentSubmission[]>([]);
   const [paymentDraft, setPaymentDraft] = useState<PaymentDraft | null>(null);
-  const receiptPreviewUrls = useRef(new Set<string>());
-  const [selectedTransaction, setSelectedTransaction] = useState(initialTransactions[0]);
+  const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [transactionReturn, setTransactionReturn] = useState<Route>("group");
+  const feedUrls = useRef<string[]>([]);
+  const feedTicket = useRef(0);
 
-  useEffect(
-    () => () => {
-      receiptPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
-    },
-    [],
-  );
+  function revokeFeedUrls() {
+    feedUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    feedUrls.current = [];
+  }
 
-    useEffect(() => {
+  useEffect(() => revokeFeedUrls, []);
+
+  useEffect(() => {
     setUnauthorizedHandler(() => {
       setDirection("down");
       setTransitionKey((key) => key + 1);
@@ -70,16 +89,47 @@ export default function App() {
   }, []);
 
   const isAuthRoute = route === "auth";
-    useEffect(() => {
+  useEffect(() => {
     if (isAuthRoute) return;
     api
       .get<ApiUser>("/me")
-      .then((me) => setUserName(me.name))
+      .then((me) => {
+        setUserName(me.name);
+        setMeId(me.id);
+      })
       .catch(() => {});
     listGroupsWithTasks()
       .then(setGroups)
       .catch(() => {});
   }, [isAuthRoute]);
+
+  // Umpan grup (transaksi, persetujuan, pelunasan, komplain) dimuat dari backend setiap grup
+  // dibuka. Permintaan yang tertinggal oleh yang lebih baru dibuang supaya tidak menimpa data baru.
+  async function refreshFeed(groupId = selectedGroup.id) {
+    if (meId === null || groupId === 0) return;
+    const ticket = ++feedTicket.current;
+    try {
+      const feed = await loadGroupFeed(groupId, meId);
+      if (ticket !== feedTicket.current) {
+        feed.blobUrls.forEach((url) => URL.revokeObjectURL(url));
+        return;
+      }
+      revokeFeedUrls();
+      feedUrls.current = feed.blobUrls;
+      setTransactionRecords(feed.transactions);
+      setReceiptSubmissions(feed.receipts);
+      setPaymentSubmissions(feed.payments);
+      setTransactionComplaints(feed.complaints);
+    } catch {
+      /* data lama tetap tampil; pengguna bisa membuka ulang layar */
+    }
+  }
+
+  const inGroupArea = route === "group" || route === "history" || route === "transaction";
+  useEffect(() => {
+    if (inGroupArea) void refreshFeed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedGroup.id, meId, inGroupArea]);
 
   function navigate(nextRoute: Route, nextDirection: PushDirection = "left") {
     setDirection(nextDirection);
@@ -90,6 +140,10 @@ export default function App() {
   function selectGroup(group: Group) {
     setSelectedGroup(group);
     setTab("transaksi");
+    setTransactionRecords([]);
+    setReceiptSubmissions([]);
+    setPaymentSubmissions([]);
+    setTransactionComplaints([]);
     navigate("history", "left");
   }
 
@@ -97,18 +151,6 @@ export default function App() {
     setSelectedTransaction(transaction);
     setTransactionReturn(returnTo);
     navigate("transaction", "left");
-  }
-
-  function updateTransaction(updatedTransaction: Transaction) {
-    setTransactionRecords((current) => {
-      if (!current.some((transaction) => transaction.id === updatedTransaction.id)) {
-        return [...current, updatedTransaction];
-      }
-      return current.map((transaction) =>
-        transaction.id === updatedTransaction.id ? updatedTransaction : transaction,
-      );
-    });
-    setSelectedTransaction(updatedTransaction);
   }
 
   function updateMemberRole(memberId: string, role: Exclude<GroupRole, "OWNER">) {
@@ -119,28 +161,14 @@ export default function App() {
     });
   }
 
-  function updateUserName(nextName: string) {
-    const previousName = userName;
-    setUserName(nextName);
-
-    const updateSplitNames = (transaction: Transaction): Transaction => ({
-      ...transaction,
-      splits: transaction.splits.map((split) =>
-        split.memberName === previousName ? { ...split, memberName: nextName } : split,
-      ),
-    });
-    setTransactionRecords((current) => current.map(updateSplitNames));
-    setSelectedTransaction((current) => updateSplitNames(current));
-  }
-
-    async function addGroup(name: string, idempotencyKey: string) {
+  async function addGroup(name: string, idempotencyKey: string) {
     const { group } = await createGroup(name, idempotencyKey);
     setGroups((items) => [group, ...items]);
     setSelectedGroup(group);
     navigate("history", "up");
   }
 
-    async function joinGroup(code: string, idempotencyKey: string): Promise<void> {
+  async function joinGroup(code: string, idempotencyKey: string): Promise<void> {
     const result = await joinGroupApi(code, idempotencyKey);
     if (result.outcome !== "JOINED") {
       throw new Error("Permintaan gabung terkirim. Tunggu persetujuan admin grup.");
@@ -173,24 +201,132 @@ export default function App() {
     setGroups((items) => items.map((group) => (group.id === updated.id ? updated : group)));
   }
 
+  async function afterAction() {
+    await Promise.all([refreshFeed(), refreshGroups()]);
+  }
+
+  // --- struk: buat draf, unggah, verifikasi (langkah 2), lalu periksa dan kirim (langkah 3) ---
+  function startReceipt() {
+    setReceiptDraft(null);
+    navigate("upload", "left");
+    listMembers(selectedGroup.id)
+      .then((rows) => setGroupMembers(rows.map((row) => ({ id: row.user.id, name: row.user.name }))))
+      .catch(() => {});
+  }
+
+  async function verifyReceiptFile(file: File) {
+    const groupId = selectedGroup.id;
+    let transactionId = receiptDraft?.transactionId ?? null;
+    if (transactionId === null) {
+      // Nominal sementara; diganti dengan total sebenarnya di layar periksa.
+      const created = await createTransaction(groupId, { description: "Struk", amount: 1, mode: "EQUAL_ALL" });
+      transactionId = created.id;
+    }
+    await uploadReceipt(groupId, transactionId, file);
+    const verified = await verifyReceipt(groupId, transactionId);
+    const receipt = verified.receipt ?? null;
+    const items = await getReceiptItems(groupId, transactionId).catch(() => null);
+    setReceiptDraft({
+      transactionId,
+      total: receipt?.detected.total ?? null,
+      merchant: receipt?.detected.merchant ?? null,
+      failed: receipt?.decision !== "VERIFIED",
+      reasonText: receipt?.reasonText ?? null,
+      items: (items?.items ?? []).map((item) => ({
+        quantity: String(item.qty),
+        name: item.name,
+        price: item.subtotal,
+      })),
+    });
+    return { failed: receipt?.decision === "FAILED", message: receipt?.reasonText ?? undefined };
+  }
+
+  async function confirmReceipt(payload: ReviewPayload) {
+    if (!receiptDraft) throw new Error("Struk belum diunggah.");
+    const groupId = selectedGroup.id;
+    const transactionId = receiptDraft.transactionId;
+    await patchTransaction(groupId, transactionId, {
+      description: payload.name,
+      amount: payload.amount,
+      mode: payload.mode,
+      ...(payload.participants ? { participants: payload.participants } : {}),
+    });
+    if (payload.items.length > 0 || receiptDraft.items.length > 0) {
+      await saveReceiptItems(groupId, transactionId, payload.items.map((item) => ({ ...item, unitPrice: Math.round(item.subtotal / item.qty) })));
+    }
+    await submitTransaction(groupId, transactionId);
+    setReceiptDraft(null);
+    await afterAction();
+    setTab("transaksi");
+    navigate("group", "right");
+  }
+
+  // --- tugas admin dan anggota ---
+  async function resolveReceipt(id: number, status: "approved" | "rejected") {
+    await voteApproval(selectedGroup.id, id, status === "approved" ? "APPROVE" : "REJECT");
+    await afterAction();
+  }
+
+  async function resolveComplaint(id: number, status: "accepted" | "rejected", reason?: string) {
+    await decideComplaint(selectedGroup.id, id, status === "accepted" ? "ACCEPTED" : "REJECTED", reason || undefined);
+    await afterAction();
+  }
+
+  async function resolvePayment(id: number, status: "confirmed" | "rejected", reason?: string) {
+    if (status === "confirmed") await confirmPayment(selectedGroup.id, id);
+    else await rejectPayment(selectedGroup.id, id, reason ?? "");
+    await afterAction();
+  }
+
+  async function cancelOwnPayment(id: number) {
+    await cancelPayment(selectedGroup.id, id);
+    await afterAction();
+  }
+
+  async function submitComplaint(description: string) {
+    if (!selectedTransaction) return;
+    await createComplaint(selectedGroup.id, selectedTransaction.id, description);
+    await afterAction();
+  }
+
+  // --- pelunasan ---
+  async function sendPayment(draft: PaymentDraft, proof?: File) {
+    if (draft.receiverId === undefined || draft.methodType === undefined) {
+      throw new Error("Detail pelunasan tidak lengkap.");
+    }
+    await createPayment(
+      selectedGroup.id,
+      {
+        receiverId: draft.receiverId,
+        amount: draft.amount,
+        methodType: draft.methodType,
+        methodId: draft.methodId,
+      },
+      proof,
+    );
+    setPaymentDraft(null);
+    setPaymentUploaded(false);
+    await afterAction();
+    navigate("history", "right");
+  }
+
   function logout() {
     void apiLogout();
+    revokeFeedUrls();
     setGroups([]);
-    setSelectedGroup(initialGroups[0]);
-    setUserName(currentUser.name);
-    setSelectedTransaction(initialTransactions[0]);
-    setTransactionRecords(initialTransactions);
-    setTransactionComplaints(initialTransactionComplaints);
-    setPaymentSubmissions(initialPaymentSubmissions);
+    setSelectedGroup(NO_GROUP);
+    setUserName("");
+    setMeId(null);
+    setSelectedTransaction(null);
+    setTransactionRecords([]);
+    setTransactionComplaints([]);
+    setPaymentSubmissions([]);
+    setReceiptSubmissions([]);
+    setReceiptDraft(null);
     setPaymentDraft(null);
     setTransactionReturn("group");
     setTab("transaksi");
     setPaymentUploaded(false);
-    setReceiptVerificationFailed(false);
-    setReceiptPreviewUrl(null);
-    receiptPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
-    receiptPreviewUrls.current.clear();
-    setReceiptSubmissions(initialReceiptSubmissions);
     navigate("auth", "down");
   }
 
@@ -217,87 +353,26 @@ export default function App() {
         onRename={(name) => updateSelectedGroup({ name })}
         onUpdateMemberRole={updateMemberRole}
         onGroupChanged={refreshGroups}
-        onResolveTask={() =>
-          updateSelectedGroup({ pendingTasks: Math.max(0, selectedGroup.pendingTasks - 1) })
-        }
         receiptSubmissions={receiptSubmissions}
-        onResolveReceiptTask={(id, status) => {
-          setReceiptSubmissions((current) =>
-            current.map((receipt) =>
-              receipt.id === id
-                ? { ...receipt, status, resolvedBy: userName, resolvedByRole: selectedGroup.role }
-                : receipt,
-            ),
-          );
-          updateSelectedGroup({ pendingTasks: Math.max(0, selectedGroup.pendingTasks - 1) });
-        }}
+        onResolveReceiptTask={resolveReceipt}
         paymentSubmissions={paymentSubmissions}
-        onResolvePaymentTask={(id, status) => {
-          setPaymentSubmissions((current) =>
-            current.map((payment) =>
-              payment.id === id
-                ? {
-                    ...payment,
-                    status,
-                    resolvedBy: userName,
-                    resolvedByRole: selectedGroup.role,
-                  }
-                : payment,
-            ),
-          );
-          updateSelectedGroup({ pendingTasks: Math.max(0, selectedGroup.pendingTasks - 1) });
-        }}
-        onResolveComplaintTask={(id, status) => {
-          setTransactionComplaints((current) =>
-            current.map((complaint) =>
-              complaint.id === id
-                ? {
-                    ...complaint,
-                    status,
-                    resolvedBy: userName,
-                    resolvedByRole: selectedGroup.role,
-                  }
-                : complaint,
-            ),
-          );
-          updateSelectedGroup({ pendingTasks: Math.max(0, selectedGroup.pendingTasks - 1) });
-        }}
+        onResolvePaymentTask={resolvePayment}
+        onResolveComplaintTask={resolveComplaint}
+        onCancelPayment={cancelOwnPayment}
       />
     ) : route === "upload" ? (
       <UploadPage
         kind="receipt"
         onBack={() => navigate("history", "right")}
-        onContinue={(verificationFailed = false, file) => {
-          setReceiptVerificationFailed(verificationFailed);
-          if (file) {
-            const previewUrl = URL.createObjectURL(file);
-            receiptPreviewUrls.current.add(previewUrl);
-            setReceiptPreviewUrl(previewUrl);
-          }
-          navigate("review", "up");
-        }}
+        onVerifyReceipt={verifyReceiptFile}
+        onContinue={() => navigate("review", "up")}
       />
-    ) : route === "review" ? (
+    ) : route === "review" && receiptDraft ? (
       <ReviewPage
+        draft={receiptDraft}
+        members={groupMembers}
         onBack={() => navigate("upload", "down")}
-        verificationFailed={receiptVerificationFailed}
-        members={selectedGroup.memberList.map((member) => member.name)}
-        onConfirm={(receipt) => {
-          setReceiptSubmissions((current) => [
-            {
-              ...receipt,
-              id: Date.now(),
-              groupId: selectedGroup.id,
-              imageUrl: receiptPreviewUrl,
-              submittedBy: userName,
-              status: "pending",
-            },
-            ...current,
-          ]);
-          updateSelectedGroup({ pendingTasks: selectedGroup.pendingTasks + 1 });
-          setTab("tugas");
-          navigate("group", "right");
-        }}
+        onConfirm={confirmReceipt}
       />
     ) : route === "history" ? (
       <ChatPage
@@ -309,45 +384,31 @@ export default function App() {
         transactions={transactionRecords}
         onBack={() => navigate("home", "right")}
         onDetail={() => navigate("group", "left")}
-        onAddBill={() => navigate("upload", "left")}
+        onAddBill={startReceipt}
         onAddPayment={() => {
           setPaymentUploaded(false);
           navigate("payment", "left");
         }}
-        onOpenTransaction={(transaction) => {
-          setTransactionRecords((current) =>
-            current.some((item) => item.id === transaction.id) ? current : [...current, transaction],
-          );
-          openTransaction(transaction, "history");
-        }}
+        onOpenTransaction={(transaction) => openTransaction(transaction, "history")}
       />
-    ) : route === "transaction" ? (
+    ) : route === "transaction" && selectedTransaction ? (
       <TransactionDetailPage
+        groupId={selectedGroup.id}
         transaction={selectedTransaction}
-        canManage={selectedGroup.role === "OWNER" || selectedGroup.role === "ADMIN"}
         onBack={() => navigate(transactionReturn, "right")}
         onPay={() => navigate("payment", "left")}
-        onSubmitComplaint={(description) => {
-          setTransactionComplaints((current) => [
-            {
-              id: Date.now(),
-              groupId: selectedGroup.id,
-              transactionId: selectedTransaction.id,
-              description,
-              submittedBy: userName,
-              status: "pending",
-            },
-            ...current,
-          ]);
-          updateSelectedGroup({ pendingTasks: selectedGroup.pendingTasks + 1 });
-        }}
-        onUpdateTransaction={updateTransaction}
+        onSubmitComplaint={submitComplaint}
       />
     ) : route === "payment" && !paymentUploaded ? (
       <PaymentPage
+        groupId={selectedGroup.id}
         groupName={selectedGroup.name}
         onBack={() => navigate("group", "right")}
-        onUpload={(draft) => {
+        onUpload={async (draft) => {
+          if (draft.methodType === "CASH") {
+            await sendPayment(draft);
+            return;
+          }
           setPaymentDraft(draft);
           setPaymentUploaded(true);
           navigate("payment", "up");
@@ -360,33 +421,17 @@ export default function App() {
           setPaymentUploaded(false);
           navigate("payment", "down");
         }}
-        onContinue={(_, file) => {
+        onContinue={async (_, file) => {
           if (!file || !paymentDraft) {
             throw new Error("Bukti atau detail pelunasan tidak tersedia.");
           }
-          const imageUrl = URL.createObjectURL(file);
-          receiptPreviewUrls.current.add(imageUrl);
-          setPaymentSubmissions((current) => [
-            {
-              ...paymentDraft,
-              id: Date.now(),
-              groupId: selectedGroup.id,
-              submittedBy: userName,
-              imageUrl,
-              status: "pending",
-            },
-            ...current,
-          ]);
-          updateSelectedGroup({ pendingTasks: selectedGroup.pendingTasks + 1 });
-          setPaymentDraft(null);
-          setPaymentUploaded(false);
-          navigate("history", "right");
+          await sendPayment(paymentDraft, file);
         }}
       />
     ) : (
       <ProfilePage
         name={userName}
-        onSaveName={updateUserName}
+        onSaveName={setUserName}
         onBack={() => navigate("home", "right")}
         onLogout={logout}
       />

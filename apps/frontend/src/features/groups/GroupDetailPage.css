@@ -1053,3 +1053,21 @@
   border-color: var(--brand-blue-hover, #022493);
   background: var(--brand-blue-hover, #022493);
 }
+
+.decision-reason {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--muted, #667085);
+}
+
+.decision-reason textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #d0d5dd);
+  border-radius: 10px;
+  font: inherit;
+  resize: vertical;
+}

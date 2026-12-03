@@ -1,39 +1,34 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Icon from "@/components/ui/Icon";
 import { Page, PageHeader } from "@/components/layout";
 import "./UploadPage.css";
 
-const receiptFailureNames = /(selfie|random|bukan|invalid|dokumen|screenshot)/i;
+export type ReceiptVerifyResult = { failed: boolean; message?: string };
 
 export default function UploadPage({
   kind,
   onBack,
   onContinue,
+  onVerifyReceipt,
 }: {
   kind: "receipt" | "payment";
   onBack: () => void;
-  onContinue: (verificationFailed?: boolean, file?: File) => void;
+  onContinue: (verificationFailed?: boolean, file?: File) => void | Promise<void>;
+  // Hanya untuk kind "receipt": mengunggah dan memverifikasi struk lewat backend.
+  onVerifyReceipt?: (file: File) => Promise<ReceiptVerifyResult>;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [verificationFailed, setVerificationFailed] = useState(false);
+  const [failureMessage, setFailureMessage] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const verificationTimer = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (verificationTimer.current !== null) {
-        window.clearTimeout(verificationTimer.current);
-      }
-    },
-    [],
-  );
 
   function selectFile(nextFile?: File) {
     setFile(nextFile || null);
     setError("");
     setVerificationFailed(false);
+    setFailureMessage("");
   }
 
   function openFilePicker() {
@@ -42,7 +37,7 @@ export default function UploadPage({
     inputRef.current.click();
   }
 
-  function submitFile() {
+  async function submitFile() {
     if (!file) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setError("Format file tidak didukung, gunakan JPEG, PNG, atau WebP");
@@ -53,20 +48,23 @@ export default function UploadPage({
       return;
     }
 
-    if (kind === "receipt") {
-      setIsVerifying(true);
-      verificationTimer.current = window.setTimeout(() => {
-        setIsVerifying(false);
-        if (receiptFailureNames.test(file.name)) {
+    setIsVerifying(true);
+    setError("");
+    try {
+      if (kind === "receipt" && onVerifyReceipt) {
+        const result = await onVerifyReceipt(file);
+        if (result.failed) {
+          setFailureMessage(result.message ?? "");
           setVerificationFailed(true);
           return;
         }
-        onContinue(false, file);
-      }, 650);
-      return;
+      }
+      await onContinue(false, file);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Foto tidak dapat diproses. Coba lagi.");
+    } finally {
+      setIsVerifying(false);
     }
-
-    onContinue(false, file);
   }
 
   return (
@@ -103,7 +101,9 @@ export default function UploadPage({
               <strong>{file.name}</strong>
               <small>
                 {isVerifying
-                  ? "Sedang diperiksa dengan AI…"
+                  ? kind === "receipt"
+                    ? "Sedang diperiksa dengan AI…"
+                    : "Mengirim bukti…"
                   : "Gambar siap diperiksa · ketuk untuk mengganti"}
               </small>
             </>
@@ -139,8 +139,9 @@ export default function UploadPage({
           <div className="upload-error" role="alert">
             <strong>Verifikasi AI belum berhasil</strong>
             <span>
-              Struk tidak dapat dikenali dengan yakin. Pastikan foto jelas dan seluruh bagian
-              struk terlihat. Anda bisa mencoba foto lain atau tetap melanjutkan tanpa verifikasi.
+              {failureMessage || "Struk tidak dapat dikenali dengan yakin."} Pastikan foto jelas
+              dan seluruh bagian struk terlihat. Anda bisa mencoba foto lain atau tetap melanjutkan
+              tanpa verifikasi.
             </span>
             <div className="upload-error-actions">
               <button type="button" className="plain-button" onClick={openFilePicker}>
@@ -149,7 +150,14 @@ export default function UploadPage({
               <button
                 type="button"
                 className="primary-button"
-                onClick={() => onContinue(true, file ?? undefined)}
+                onClick={() => {
+                  setIsVerifying(true);
+                  Promise.resolve(onContinue(true, file ?? undefined))
+                    .catch((e) =>
+                      setError(e instanceof Error ? e.message : "Foto tidak dapat diproses. Coba lagi."),
+                    )
+                    .finally(() => setIsVerifying(false));
+                }}
               >
                 Lanjutkan tanpa verifikasi
               </button>
@@ -168,10 +176,12 @@ export default function UploadPage({
         <button
           className="primary-button upload-submit"
           disabled={!file || isVerifying || verificationFailed}
-          onClick={submitFile}
+          onClick={() => void submitFile()}
         >
           {isVerifying
-            ? "Memeriksa struk..."
+            ? kind === "receipt"
+              ? "Memeriksa struk..."
+              : "Mengirim..."
             : kind === "receipt"
               ? "Periksa struk dengan AI"
               : "Kirim bukti bayar"}

@@ -186,7 +186,7 @@ Satu batasan yang perlu diketahui saat merancang layarnya: subtotal sebuah baris
 
 | Aksi | Endpoint | Catatan |
 |---|---|---|
-| Ubah draf | `PATCH T` | mengubah nominal membatalkan verifikasi struk |
+| Ubah draf | `PATCH T` | mengubah nominal tidak membatalkan verifikasi struk (selisih hanya peringatan) |
 | Hapus draf | `DELETE T` | |
 | Kirim | `POST T/submit` | hasilnya `ACTIVE` atau `PENDING_APPROVAL` |
 
