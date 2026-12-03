@@ -123,19 +123,6 @@ export default function App() {
     const previousName = userName;
     setUserName(nextName);
 
-    const updateGroupMemberName = (group: Group): Group => {
-      const memberList = group.memberList.map((member) =>
-        member.id === currentUser.id ? { ...member, name: nextName } : member,
-      );
-      const members =
-        memberList.length > 10
-          ? `${memberList.length} anggota`
-          : memberList.map((member) => member.name.split(" ")[0]).join(", ");
-      return { ...group, memberList, members };
-    };
-
-    setGroups((current) => current.map(updateGroupMemberName));
-    setSelectedGroup((current) => updateGroupMemberName(current));
     const updateSplitNames = (transaction: Transaction): Transaction => ({
       ...transaction,
       splits: transaction.splits.map((split) =>

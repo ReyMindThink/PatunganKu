@@ -218,3 +218,32 @@
 .logout-row:hover {
   background: var(--negative-bg);
 }
+
+/* tombol nonaktifkan metode pembayaran */
+.method-remove {
+  margin-top: 4px;
+  padding: 0;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--negative);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.method-remove:hover {
+  color: var(--negative);
+  filter: brightness(0.85);
+}
+
+.confirm-ok.confirm-ok--danger {
+  border-color: var(--negative);
+  background: var(--negative);
+  color: #ffffff;
+}
+
+.confirm-ok.confirm-ok--danger:hover:not(:disabled) {
+  border-color: var(--negative);
+  background: var(--negative);
+  filter: brightness(0.85);
+}
