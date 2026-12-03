@@ -632,20 +632,20 @@ export default function GroupDetail({
               )}
               {debts &&
                 debts.myDebts.map((debt) => (
-                  <div className="balance-person" key={"d" + debt.to.id}>
-                    <Avatar size="sm">{initials(debt.to.name)}</Avatar>
+                  <div className="balance-person" key={"d" + debt.party.id}>
+                    <Avatar size="sm">{initials(debt.party.name)}</Avatar>
                     <span>
-                      <strong>Kamu berutang ke {debt.to.name}</strong>
+                      <strong>Kamu berutang ke {debt.party.name}</strong>
                     </span>
                     <b className="amount-mono negative">{formatRupiah(debt.amount)}</b>
                   </div>
                 ))}
               {debts &&
                 debts.myReceivables.map((credit) => (
-                  <div className="balance-person" key={"r" + credit.from.id}>
-                    <Avatar size="sm">{initials(credit.from.name)}</Avatar>
+                  <div className="balance-person" key={"r" + credit.party.id}>
+                    <Avatar size="sm">{initials(credit.party.name)}</Avatar>
                     <span>
-                      <strong>{credit.from.name} berutang ke kamu</strong>
+                      <strong>{credit.party.name} berutang ke kamu</strong>
                     </span>
                     <b className="amount-mono positive">{formatRupiah(credit.amount)}</b>
                   </div>

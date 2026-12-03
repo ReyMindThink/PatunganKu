@@ -80,8 +80,8 @@ export type UserRef = { id: number; name: string };
 
 export type GroupDebts = {
   members: BalanceRow[];
-  myDebts: { to: UserRef; amount: number }[];
-  myReceivables: { from: UserRef; amount: number }[];
+  myDebts: { party: { id: number; name: string }; amount: number }[];
+  myReceivables: { party: { id: number; name: string }; amount: number }[];
   myBalance: number;
 };
 export type PaymentMethod = {

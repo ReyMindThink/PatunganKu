@@ -22,9 +22,10 @@ export function describeNotification(n: ApiNotification): string {
   const p = n.payload ?? {};
   switch (n.type) {
     case "APPROVAL_REQUEST":
-      return `${nameOf(p.requestedBy) || "Anggota"} meminta persetujuan transaksi ${rupiah(p.amount)}.`;
+      return `${(typeof p.payerName === "string" && p.payerName) || nameOf(p.requestedBy) || "Anggota"} meminta persetujuan transaksi ${rupiah(p.amount)}.`;
     case "APPROVAL_DECIDED": {
-      const outcome = p.outcome === "APPROVED" ? "disetujui" : p.outcome === "REJECTED" ? "ditolak" : "kedaluwarsa";
+      const result = p.decision ?? p.outcome;
+      const outcome = result === "APPROVED" ? "disetujui" : result === "REJECTED" ? "ditolak" : result === "EXPIRED" ? "kedaluwarsa" : "diputuskan";
       return `Transaksi yang kamu ajukan ${outcome}.`;
     }
     case "TRANSACTION_ACTIVE":
@@ -32,11 +33,11 @@ export function describeNotification(n: ApiNotification): string {
     case "TRANSACTION_TAKEN_DOWN":
       return "Sebuah transaksi diturunkan setelah komplain diterima.";
     case "PAYMENT_REQUEST":
-      return `${nameOf(p.sender) || "Anggota"} mengirim pelunasan ${rupiah(p.amount)} untuk kamu konfirmasi.`;
+      return `Anggota mengirim pelunasan ${rupiah(p.amount)} untuk kamu konfirmasi.`;
     case "PAYMENT_DECIDED":
-      return p.status === "CONFIRMED"
+      return (p.decision ?? p.status) === "CONFIRMED"
         ? "Pelunasanmu dikonfirmasi."
-        : p.status === "REJECTED"
+        : (p.decision ?? p.status) === "REJECTED"
           ? "Pelunasanmu ditolak."
           : "Status pelunasanmu berubah.";
     case "COMPLAINT_FILED":

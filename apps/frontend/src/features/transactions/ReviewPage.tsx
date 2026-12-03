@@ -11,9 +11,10 @@ type Split = {
   amount: number;
 };
 
-type Row = { quantity: string; name: string; price: string };
+type Row = { quantity: string; name: string; unit: string };
 
 const toNumber = (value: string) => Number(value.replace(/\D/g, "")) || 0;
+const rowTotal = (row: Row) => Math.max(1, toNumber(row.quantity)) * toNumber(row.unit);
 
 function equalShares(total: number, count: number) {
   const base = Math.floor(total / Math.max(1, count));
@@ -34,7 +35,10 @@ export default function ReviewPage({
   const [transactionName, setTransactionName] = useState(draft.merchant?.trim() || "Belanja");
   const [amountText, setAmountText] = useState(draft.total ? String(draft.total) : "");
   const [rows, setRows] = useState<Row[]>(
-    draft.items.map((item) => ({ quantity: item.quantity, name: item.name, price: String(item.price) })),
+    draft.items.map((item) => {
+      const qty = Math.max(1, toNumber(item.quantity));
+      return { quantity: item.quantity, name: item.name, unit: String(Math.round(item.price / qty)) };
+    }),
   );
   const [splitMode, setSplitMode] = useState<"equal" | "custom">("equal");
   const [splits, setSplits] = useState<Split[]>(() =>
@@ -44,7 +48,7 @@ export default function ReviewPage({
   const [error, setError] = useState("");
 
   const total = toNumber(amountText);
-  const itemsTotal = rows.reduce((sum, row) => sum + toNumber(row.price), 0);
+  const itemsTotal = rows.reduce((sum, row) => sum + rowTotal(row), 0);
   const { base, last } = equalShares(total, members.length);
   const customTotal = splits.reduce((sum, split) => sum + (split.included ? split.amount : 0), 0);
   const remaining = total - customTotal;
@@ -58,8 +62,15 @@ export default function ReviewPage({
     );
   }
 
+  // Jumlah item tidak mungkin melebihi total struk, jadi total ikut naik bila item lebih besar.
+  function applyRows(next: Row[]) {
+    setRows(next);
+    const sum = next.reduce((acc, row) => acc + rowTotal(row), 0);
+    if (sum > toNumber(amountText)) setAmountText(String(sum));
+  }
+
   function updateRow(index: number, update: Partial<Row>) {
-    setRows((current) => current.map((row, rowIndex) => (rowIndex === index ? { ...row, ...update } : row)));
+    applyRows(rows.map((row, rowIndex) => (rowIndex === index ? { ...row, ...update } : row)));
   }
 
   async function submit() {
@@ -71,7 +82,7 @@ export default function ReviewPage({
         .map((row) => ({
           name: row.name.trim(),
           qty: Math.max(1, toNumber(row.quantity)),
-          subtotal: toNumber(row.price),
+          subtotal: rowTotal(row),
         }));
       const payload: ReviewPayload =
         splitMode === "custom"
@@ -148,6 +159,7 @@ export default function ReviewPage({
             <span aria-hidden="true" />
             <b>Jumlah</b>
             <b>Nama item</b>
+            <b>Harga satuan</b>
             <b>Total</b>
           </div>
           {rows.map((row, index) => (
@@ -173,16 +185,24 @@ export default function ReviewPage({
               />
               <input
                 className="amount-mono"
-                aria-label={`Harga ${row.name}`}
-                value={row.price}
-                onChange={(event) => updateRow(index, { price: event.target.value })}
+                inputMode="numeric"
+                aria-label={`Harga satuan ${row.name}`}
+                value={row.unit}
+                onChange={(event) => updateRow(index, { unit: event.target.value.replace(/\D/g, "") })}
+              />
+              <input
+                className="amount-mono"
+                aria-label={`Total ${row.name}`}
+                value={rowTotal(row).toLocaleString("id-ID")}
+                readOnly
+                tabIndex={-1}
               />
             </div>
           ))}
           <button
             className="add-item-button"
             type="button"
-            onClick={() => setRows((current) => [...current, { quantity: "1", name: "", price: "0" }])}
+            onClick={() => setRows((current) => [...current, { quantity: "1", name: "", unit: "0" }])}
           >
             <Icon name="plus" size={14} />
             <span>Tambah item</span>
@@ -195,7 +215,7 @@ export default function ReviewPage({
           {rows.length > 0 && itemsTotal !== total && (
             <small className="items-difference">
               Jumlah item Rp{itemsTotal.toLocaleString("id-ID")}. Selisihnya bisa berupa pajak,
-              diskon, atau pembulatan. Tagihan tetap dibagi dari total belanja.
+              diskon, atau pembulatan. Tagihan dibagi dari total belanja di atas.
             </small>
           )}
         </div>
