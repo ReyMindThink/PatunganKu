@@ -2,9 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import Avatar, { groupTone } from "@/components/ui/Avatar";
 import Icon from "@/components/ui/Icon";
 import { Page, PageHeader } from "@/components/layout";
-import { getGroup, getTasks, listMembers } from "@/api/groups";
-import { currentUser, paymentRecipients } from "@/data/mockData";
-import type { GroupDetail as GroupDetailData, GroupMemberRow, GroupTasks } from "@/types/api";
+import { getBalances, getDebts, getGroup, getTasks, listMembers } from "@/api/groups";
+import type {
+  GroupBalances,
+  GroupDebts,
+  GroupDetail as GroupDetailData,
+  GroupMemberRow,
+  GroupTasks,
+} from "@/types/api";
 import type {
   Group,
   GroupTab,
@@ -73,8 +78,6 @@ export default function GroupDetail({
   const monthStart = Math.min(group.createdMonth, currentMonth);
   const months = monthNames.slice(monthStart, currentMonth + 1);
   const canManage = group.role === "OWNER" || group.role === "ADMIN";
-  const displayUserName =
-    group.memberList.find((member) => member.id === currentUser.id)?.name ?? currentUser.name;
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftName, setDraftName] = useState(group.name);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -96,6 +99,36 @@ export default function GroupDetail({
   const inviteCode = detail && !detail.codeHidden ? detail.code : null;
   const [tasks, setTasks] = useState<GroupTasks | null>(null);
   const [tasksFailed, setTasksFailed] = useState(false);
+  const [balances, setBalances] = useState<GroupBalances | null>(null);
+  const [debts, setDebts] = useState<GroupDebts | null>(null);
+  const [moneyFailed, setMoneyFailed] = useState(false);
+  // baris milik sendiri: owes tidak null (anggota lain null, aturan utang privat)
+  const orderedBalances = [...(balances?.members ?? [])].sort(
+    (a, b) => Number(b.owes !== null) - Number(a.owes !== null),
+  );
+
+  useEffect(() => {
+    setBalances(null);
+    setDebts(null);
+    setMoneyFailed(false);
+  }, [group.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([getBalances(group.id), getDebts(group.id)])
+      .then(([balanceData, debtData]) => {
+        if (cancelled) return;
+        setBalances(balanceData);
+        setDebts(debtData);
+        setMoneyFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setMoneyFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [group.id, tab]);
   const realPendingTasks = tasks
     ? tasks.approvalsToVote +
       tasks.transactionsAwaitingAdmin +
@@ -280,18 +313,18 @@ export default function GroupDetail({
           </section>
 
           <section className="balance-cards" aria-label="Ringkasan saldo anggota">
-            <article>
-              <span>{displayUserName}</span>
-              <strong className="amount-mono negative">{formatRupiah(-100000)}</strong>
-            </article>
-            <article>
-              <span>Bintang Khalifa</span>
-              <strong className="amount-mono positive">{formatRupiah(100000)}</strong>
-            </article>
-            <article>
-              <span>Rasyid Rayhan</span>
-              <strong className="amount-mono">{formatRupiah(0)}</strong>
-            </article>
+            {orderedBalances.slice(0, 3).map((row) => (
+              <article key={row.party.id}>
+                <span>{row.party.name}</span>
+                <strong
+                  className={
+                    "amount-mono" + (row.balance < 0 ? " negative" : row.balance > 0 ? " positive" : "")
+                  }
+                >
+                  {formatRupiah(row.balance)}
+                </strong>
+              </article>
+            ))}
           </section>
 
           <nav className="detail-tabs">
@@ -402,37 +435,60 @@ export default function GroupDetail({
           {tab === "saldo" && (
             <section className="content-panel">
               <h2>Saldo dengan anggota</h2>
-              {paymentRecipients.map((person) => (
-                <details className="account-detail" key={person.id}>
-                  <summary className="balance-person">
-                    <Avatar size="sm">{person.initials}</Avatar>
+              {balances === null && !moneyFailed && <small>Memuat saldo...</small>}
+              {moneyFailed && <small>Gagal memuat saldo. Coba buka ulang tab ini.</small>}
+              {debts && debts.myDebts.length === 0 && debts.myReceivables.length === 0 && (
+                <small>Kamu tidak punya utang atau piutang di grup ini.</small>
+              )}
+              {debts &&
+                debts.myDebts.map((debt) => (
+                  <div className="balance-person" key={"d" + debt.to.id}>
+                    <Avatar size="sm">{initials(debt.to.name)}</Avatar>
                     <span>
-                      <strong>{person.name}</strong>
+                      <strong>Kamu berutang ke {debt.to.name}</strong>
+                    </span>
+                    <b className="amount-mono negative">{formatRupiah(debt.amount)}</b>
+                  </div>
+                ))}
+              {debts &&
+                debts.myReceivables.map((credit) => (
+                  <div className="balance-person" key={"r" + credit.from.id}>
+                    <Avatar size="sm">{initials(credit.from.name)}</Avatar>
+                    <span>
+                      <strong>{credit.from.name} berutang ke kamu</strong>
+                    </span>
+                    <b className="amount-mono positive">{formatRupiah(credit.amount)}</b>
+                  </div>
+                ))}
+              {orderedBalances.length > 0 && <h2>Semua anggota</h2>}
+              {orderedBalances.map((row) => {
+                const isMe = row.owes !== null;
+                return (
+                  <div className="balance-person" key={row.party.id}>
+                    <Avatar size="sm">{initials(row.party.name)}</Avatar>
+                    <span>
+                      <strong>
+                        {row.party.name}
+                        {isMe ? " (kamu)" : ""}
+                      </strong>
                       <small>
-                        {person.provider} · {person.type}
+                        {isMe
+                          ? "Utang " + formatRupiah(row.owes ?? 0) + " · Piutang " + formatRupiah(row.owed ?? 0)
+                          : "Hanya total yang terlihat"}
                       </small>
                     </span>
-                    <b className="amount-mono negative">
-                      Utang Rp{person.debt.toLocaleString("id-ID")}
+                    <b
+                      className={
+                        "amount-mono" + (row.balance < 0 ? " negative" : row.balance > 0 ? " positive" : "")
+                      }
+                    >
+                      {row.balance === 0
+                        ? "Lunas"
+                        : (row.balance < 0 ? "Berutang " : "Menerima ") + formatRupiah(Math.abs(row.balance))}
                     </b>
-                  </summary>
-                  <div className="account-detail-body">
-                    <span>Atas nama</span>
-                    <strong>{person.name}</strong>
-                    <span>{person.type === "Bank" ? "Nomor rekening" : "Nomor HP e-wallet"}</span>
-                    <strong className="amount-mono">{person.account}</strong>
-                    {person.phone && (
-                      <>
-                        <span>Nomor HP</span>
-                        <strong className="amount-mono">{person.phone}</strong>
-                      </>
-                    )}
-                    <button onClick={() => navigate("payment", "left")}>
-                      Lunasi ke {person.name.split(" ")[0]}
-                    </button>
                   </div>
-                </details>
-              ))}
+                );
+              })}
             </section>
           )}
 
