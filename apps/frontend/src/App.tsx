@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { logout as apiLogout } from "@/api/auth";
+import { api, getSession, setUnauthorizedHandler } from "@/api/client";
+import type { ApiUser } from "@/types/api";
 import { DesktopWelcome, Sidebar } from "@/components/layout";
 import {
   currentUser,
@@ -29,7 +32,7 @@ import type {
 import "./App.css";
 
 export default function App() {
-  const [route, setRoute] = useState<Route>("auth");
+  const [route, setRoute] = useState<Route>(() => (getSession() ? "home" : "auth"));
   const [direction, setDirection] = useState<PushDirection>("none");
   const [transitionKey, setTransitionKey] = useState(0);
   const [groups, setGroups] = useState(initialGroups);
@@ -56,6 +59,23 @@ export default function App() {
     },
     [],
   );
+
+    useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setDirection("down");
+      setTransitionKey((key) => key + 1);
+      setRoute("auth");
+    });
+  }, []);
+
+  const isAuthRoute = route === "auth";
+  useEffect(() => {
+    if (isAuthRoute) return;
+    api
+      .get<ApiUser>("/me")
+      .then((me) => setUserName(me.name))
+      .catch(() => {});
+  }, [isAuthRoute]);
 
   function navigate(nextRoute: Route, nextDirection: PushDirection = "left") {
     setDirection(nextDirection);
@@ -145,6 +165,7 @@ export default function App() {
   }
 
   function logout() {
+    void apiLogout();
     setGroups(initialGroups);
     setSelectedGroup(initialGroups[0]);
     setUserName(currentUser.name);
