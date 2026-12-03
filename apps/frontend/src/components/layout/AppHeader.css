@@ -186,3 +186,13 @@ button.app-header__brand {
 .add-menu button:hover {
   background: rgba(0, 0, 0, 0.08);
 }
+
+.app-header__top { gap: 10px; }
+.app-header__bell {
+  position: relative; margin-left: auto; width: 40px; height: 40px; padding: 0; cursor: pointer;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.2); font-size: 18px;
+}
+.app-header__bell b {
+  position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: 9px; background: #d92d20; color: #fff; font-size: 11px; line-height: 18px; text-align: center;
+}

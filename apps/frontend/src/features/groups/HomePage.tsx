@@ -9,11 +9,13 @@ export default function HomePage({
   groups,
   navigate,
   selectGroup,
+  unread,
 }: {
   name: string;
   groups: Group[];
   navigate: (route: Route, direction: PushDirection) => void;
   selectGroup: (group: Group) => void;
+  unread?: number;
 }) {
   return (
     <main className="home-page">
@@ -23,6 +25,8 @@ export default function HomePage({
         onProfile={() => navigate("profile", "left")}
         onJoin={() => navigate("join", "down")}
         onNew={() => navigate("new", "down")}
+        unread={unread}
+        onNotifications={() => navigate("notifications", "left")}
       />
       <GroupList groups={groups} onSelect={selectGroup} />
     </main>

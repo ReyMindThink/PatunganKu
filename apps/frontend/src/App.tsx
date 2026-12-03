@@ -4,6 +4,7 @@ import { cancelPayment, confirmPayment, createPayment, rejectPayment } from "@/a
 import { voteApproval } from "@/api/approvals";
 import { createComplaint, decideComplaint } from "@/api/complaints";
 import { api, getSession, setUnauthorizedHandler } from "@/api/client";
+import { getUnreadCount } from "@/api/notifications";
 import { loadGroupFeed } from "@/api/feed";
 import { createGroup, joinGroup as joinGroupApi, listGroupsWithTasks, listMembers } from "@/api/groups";
 import {
@@ -22,6 +23,7 @@ import ChatPage from "@/features/chat";
 import { GroupDetailPage, GroupFormPage, HomePage } from "@/features/groups";
 import PaymentPage from "@/features/payments";
 import ProfilePage from "@/features/profile";
+import { NotificationsPage } from "@/features/notifications";
 import { ReviewPage, TransactionDetailPage, UploadPage } from "@/features/transactions";
 import type {
   Group,
@@ -70,6 +72,7 @@ export default function App() {
   const [paymentDraft, setPaymentDraft] = useState<PaymentDraft | null>(null);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [transactionReturn, setTransactionReturn] = useState<Route>("group");
+  const [unread, setUnread] = useState(0);
   const feedUrls = useRef<string[]>([]);
   const feedTicket = useRef(0);
 
@@ -201,7 +204,18 @@ export default function App() {
     setGroups((items) => items.map((group) => (group.id === updated.id ? updated : group)));
   }
 
+  function refreshUnread() {
+    getUnreadCount()
+      .then(setUnread)
+      .catch(() => {});
+  }
+
+  useEffect(() => {
+    if (!isAuthRoute) refreshUnread();
+  }, [isAuthRoute, route]);
+
   async function afterAction() {
+    refreshUnread();
     await Promise.all([refreshFeed(), refreshGroups()]);
   }
 
@@ -316,6 +330,7 @@ export default function App() {
     setGroups([]);
     setSelectedGroup(NO_GROUP);
     setUserName("");
+    setUnread(0);
     setMeId(null);
     setSelectedTransaction(null);
     setTransactionRecords([]);
@@ -338,6 +353,7 @@ export default function App() {
     "transaction",
     "payment",
     "profile",
+    "notifications",
   ].includes(route);
 
   const workspaceContent =
@@ -428,6 +444,8 @@ export default function App() {
           await sendPayment(paymentDraft, file);
         }}
       />
+    ) : route === "notifications" ? (
+      <NotificationsPage onBack={() => navigate("home", "right")} onChanged={refreshUnread} />
     ) : (
       <ProfilePage
         name={userName}
@@ -468,6 +486,7 @@ export default function App() {
               groups={groups}
               navigate={navigate}
               selectGroup={selectGroup}
+              unread={unread}
             />
           )}
           {route === "join" && (
@@ -488,6 +507,8 @@ export default function App() {
           onSelect={selectGroup}
           onHome={() => navigate("home", "right")}
           onProfile={() => navigate("profile", "left")}
+          unread={unread}
+          onNotifications={() => navigate("notifications", "left")}
           onJoin={() => navigate("join", "down")}
           onNew={() => navigate("new", "down")}
         />

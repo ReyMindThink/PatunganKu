@@ -1,5 +1,5 @@
 export type AuthScreen = "start" | "register" | "login";
-export type Route = "auth" | "home" | "join" | "new" | "group" | "upload" | "review" | "history" | "transaction" | "payment" | "profile";
+export type Route = "auth" | "home" | "join" | "new" | "group" | "upload" | "review" | "history" | "transaction" | "payment" | "profile" | "notifications";
 export type PushDirection = "none" | "up" | "down" | "left" | "right";
 export type GroupTab = "anggota" | "transaksi" | "saldo" | "tugas";
 export type GroupRole = "OWNER" | "ADMIN" | "MEMBER";

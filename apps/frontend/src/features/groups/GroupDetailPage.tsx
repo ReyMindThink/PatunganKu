@@ -172,7 +172,17 @@ export default function GroupDetail({
     try {
       await task();
     } catch (error) {
-      setActionError(error instanceof ApiError ? error.message : failMessage);
+      if (error instanceof ApiError && error.code === "leave-blocked") {
+        setActionError(
+          dialog?.kind === "leave"
+            ? group.role === "OWNER"
+              ? "Kamu belum bisa keluar. Serahkan kepemilikan grup ke admin lain dan pastikan saldomu Rp0 dulu."
+              : "Kamu belum bisa keluar karena saldomu belum Rp0. Lunasi utang atau tunggu piutangmu dilunasi dulu."
+            : "Anggota ini belum bisa dikeluarkan karena saldonya belum Rp0. Minta ia melunasi atau menerima pelunasan dulu.",
+        );
+      } else {
+        setActionError(error instanceof ApiError ? error.message : failMessage);
+      }
     } finally {
       setBusy(false);
     }
