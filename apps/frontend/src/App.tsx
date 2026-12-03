@@ -84,7 +84,9 @@ export default function App() {
   useEffect(() => revokeFeedUrls, []);
 
   useEffect(() => {
+    // Sesi habis: kosongkan data sesi lama dan kembali ke layar Masuk, bukan menampilkan layar kosong.
     setUnauthorizedHandler(() => {
+      resetSessionState();
       setDirection("down");
       setTransitionKey((key) => key + 1);
       setRoute("auth");
@@ -226,6 +228,13 @@ export default function App() {
     if (!isAuthRoute) refreshUnread();
   }, [isAuthRoute, route]);
 
+  // Saldo di header dan lencana tugas diambil ulang setiap pengguna kembali ke Beranda atau grup,
+  // supaya tidak tertinggal setelah aksi di layar lain.
+  useEffect(() => {
+    if (route === "home" || route === "group") refreshGroups().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route]);
+
   async function afterAction() {
     refreshUnread();
     await Promise.all([refreshFeed(), refreshGroups()]);
@@ -338,6 +347,11 @@ export default function App() {
 
   function logout() {
     void apiLogout();
+    resetSessionState();
+    navigate("auth", "down");
+  }
+
+  function resetSessionState() {
     revokeFeedUrls();
     setGroups([]);
     setSelectedGroup(NO_GROUP);
@@ -354,7 +368,6 @@ export default function App() {
     setTransactionReturn("group");
     setTab("transaksi");
     setPaymentUploaded(false);
-    navigate("auth", "down");
   }
 
   // Peringatan di layar periksa untuk pengaju yang owner/admin tunggal (poin persetujuan).
@@ -493,7 +506,7 @@ export default function App() {
     ) : route === "join" ? (
       <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} onNeedMethod={() => navigate("profile", "left")} />
     ) : route === "new" ? (
-      <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} />
+      <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} onNeedMethod={() => navigate("profile", "left")} />
     ) : (
       workspaceContent
     );
@@ -525,7 +538,7 @@ export default function App() {
             <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} onNeedMethod={() => navigate("profile", "left")} />
           )}
           {route === "new" && (
-            <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} />
+            <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} onNeedMethod={() => navigate("profile", "left")} />
           )}
           {isWorkspace && workspaceContent}
         </div>
