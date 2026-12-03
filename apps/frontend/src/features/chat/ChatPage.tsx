@@ -125,6 +125,9 @@ export default function ChatPage({
     null,
   );
   const chatAreaRef = useRef<HTMLElement>(null);
+  // Tagihan, pelunasan, dan komplain punya urutan id sendiri-sendiri, jadi diurutkan menurut waktu
+  // dibuat; id hanya dipakai sebagai pembeda bila waktunya sama atau tidak ada.
+  const timeOf = (item: { createdAt?: string }) => (item.createdAt ? Date.parse(item.createdAt) : 0);
   const events: ChatEvent[] = [
     ...receiptSubmissions
       .filter((item) => item.groupId === group.id)
@@ -135,7 +138,7 @@ export default function ChatPage({
     ...complaints
       .filter((item) => item.groupId === group.id)
       .map((item) => ({ id: item.id, type: "complaint" as const, item })),
-  ].sort((a, b) => a.id - b.id);
+  ].sort((a, b) => timeOf(a.item) - timeOf(b.item) || a.id - b.id);
 
   useEffect(() => {
     const chatArea = chatAreaRef.current;
