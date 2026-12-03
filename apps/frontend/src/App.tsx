@@ -169,6 +169,17 @@ export default function App() {
     }
   }
 
+  async function refreshGroups(left = false) {
+    const fresh = await listGroups();
+    setGroups(fresh);
+    if (left) {
+      navigate("home", "right");
+      return;
+    }
+    const current = fresh.find((group) => group.id === selectedGroup.id);
+    if (current) setSelectedGroup(current);
+  }
+
   function updateSelectedGroup(update: Partial<Group>) {
     const updated = { ...selectedGroup, ...update };
     setSelectedGroup(updated);
@@ -218,6 +229,7 @@ export default function App() {
         onOpenTransaction={(transaction) => openTransaction(transaction, "group")}
         onRename={(name) => updateSelectedGroup({ name })}
         onUpdateMemberRole={updateMemberRole}
+        onGroupChanged={refreshGroups}
         onResolveTask={() =>
           updateSelectedGroup({ pendingTasks: Math.max(0, selectedGroup.pendingTasks - 1) })
         }

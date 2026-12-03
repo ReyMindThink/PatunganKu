@@ -46,3 +46,9 @@ export const renameGroup = (id: number, name: string) =>
   api.patch<unknown>(`/groups/${id}`, { name });
 export const setMemberRole = (id: number, userId: number, role: "ADMIN" | "MEMBER") =>
   api.put<unknown>(`/groups/${id}/members/${userId}/role`, { role });
+
+export const removeGroupMember = (id: number, userId: number, reason?: string) =>
+  api.post<unknown>(`/groups/${id}/members/${userId}/remove`, reason ? { reason } : {});
+export const leaveGroup = (id: number) => api.post<unknown>(`/groups/${id}/leave`);
+export const transferGroupOwnership = (id: number, userId: number) =>
+  api.post<unknown>(`/groups/${id}/ownership/transfer`, { userId });

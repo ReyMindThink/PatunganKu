@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Avatar, { groupTone } from "@/components/ui/Avatar";
 import Icon from "@/components/ui/Icon";
 import { Page, PageHeader } from "@/components/layout";
-import { ApiError } from "@/api/client";
+import { api, ApiError } from "@/api/client";
 import {
   getBalances,
   getDebts,
@@ -11,6 +11,9 @@ import {
   listMembers,
   renameGroup,
   setMemberRole,
+  leaveGroup,
+  removeGroupMember,
+  transferGroupOwnership,
 } from "@/api/groups";
 import type {
   GroupBalances,
@@ -18,6 +21,7 @@ import type {
   GroupDetail as GroupDetailData,
   GroupMemberRow,
   GroupTasks,
+  ApiUser,
 } from "@/types/api";
 import type {
   Group,
@@ -63,6 +67,7 @@ export default function GroupDetail({
   transactions,
   complaints,
   onResolveComplaintTask,
+  onGroupChanged,
 }: {
   group: Group;
   tab: GroupTab;
@@ -79,6 +84,7 @@ export default function GroupDetail({
   transactions: Transaction[];
   complaints: TransactionComplaint[];
   onResolveComplaintTask: (id: number, status: "accepted" | "rejected") => void;
+  onGroupChanged: (left?: boolean) => Promise<void>;
 }) {
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
   const currentDate = new Date();
@@ -133,6 +139,54 @@ export default function GroupDetail({
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : "Gagal mengubah nama grup.");
     }
+  }
+
+  const [myId, setMyId] = useState<number | null>(null);
+
+  useEffect(() => {
+    api
+      .get<ApiUser>("/me")
+      .then((me) => setMyId(me.id))
+      .catch(() => {});
+  }, []);
+
+  async function runAction(task: () => Promise<void>, failMessage: string) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await task();
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : failMessage);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function kickMember(userId: number, name: string) {
+    const reason = window.prompt("Alasan mengeluarkan " + name + "? (boleh dikosongkan)");
+    if (reason === null) return;
+    void runAction(async () => {
+      await removeGroupMember(group.id, userId, reason.trim());
+      setMembers(await listMembers(group.id));
+      await onGroupChanged();
+    }, "Gagal mengeluarkan anggota.");
+  }
+
+  function makeOwner(userId: number, name: string) {
+    if (!window.confirm("Alihkan kepemilikan grup ke " + name + "? Kamu tidak lagi menjadi pemilik.")) return;
+    void runAction(async () => {
+      await transferGroupOwnership(group.id, userId);
+      setMembers(await listMembers(group.id));
+      await onGroupChanged();
+    }, "Gagal mengalihkan kepemilikan.");
+  }
+
+  function leave() {
+    if (!window.confirm("Keluar dari grup ini?")) return;
+    void runAction(async () => {
+      await leaveGroup(group.id);
+      await onGroupChanged(true);
+    }, "Gagal keluar dari grup.");
   }
 
   async function changeRole(userId: number, role: "ADMIN" | "MEMBER") {
@@ -421,9 +475,32 @@ export default function GroupDetail({
                         {member.role === "ADMIN" ? "Cabut admin" : "Jadikan admin"}
                       </button>
                     )}
+                    {canManage && member.role !== "OWNER" && member.user.id !== myId && (
+                      <button
+                        className="member-role-action"
+                        disabled={busy}
+                        type="button"
+                        onClick={() => kickMember(member.user.id, member.user.name)}
+                      >
+                        Keluarkan
+                      </button>
+                    )}
+                    {group.role === "OWNER" && member.user.id !== myId && (
+                      <button
+                        className="member-role-action"
+                        disabled={busy}
+                        type="button"
+                        onClick={() => makeOwner(member.user.id, member.user.name)}
+                      >
+                        Jadikan pemilik
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
+            <button className="member-role-action" disabled={busy} type="button" onClick={leave}>
+                Keluar dari grup
+              </button>
             </section>
           )}
 
