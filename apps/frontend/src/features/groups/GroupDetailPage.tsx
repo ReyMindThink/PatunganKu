@@ -1113,7 +1113,7 @@ export default function GroupDetail({
               <p>Kamu tidak lagi menjadi pemilik grup setelah ini.</p>
             )}
             {dialog.kind === "leave" && (
-              <p>Grup ini tidak akan muncul lagi di daftar grupmu.</p>
+              <p>{group.role === "OWNER" ? "Anda pemilik grup. Alihkan kepemilikan ke anggota lain sebelum keluar." : "Grup ini tidak akan muncul lagi di daftar grupmu."}</p>
             )}
             {actionError && (
               <p className="confirm-error" role="alert">
@@ -1124,7 +1124,7 @@ export default function GroupDetail({
               <button type="button" className="confirm-cancel" disabled={busy} onClick={closeDialog}>
                 Batal
               </button>
-              <button type="button" className="confirm-ok" disabled={busy} onClick={confirmDialog}>
+              <button type="button" className="confirm-ok" disabled={busy || (dialog.kind === "leave" && group.role === "OWNER")} onClick={confirmDialog}>
                 {busy
                   ? "Memproses..."
                   : dialog.kind === "kick"
