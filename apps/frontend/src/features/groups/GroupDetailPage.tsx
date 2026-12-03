@@ -119,6 +119,27 @@ export default function GroupDetail({
   const [moneyFailed, setMoneyFailed] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<{
+    kind: "kick" | "owner" | "leave";
+    userId?: number;
+    name?: string;
+  } | null>(null);
+  const [dialogReason, setDialogReason] = useState("");
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (openMenuId === null) return;
+    const close = () => setOpenMenuId(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [openMenuId]);
 
   useEffect(() => {
     setActionError(null);
@@ -163,30 +184,43 @@ export default function GroupDetail({
   }
 
   function kickMember(userId: number, name: string) {
-    const reason = window.prompt("Alasan mengeluarkan " + name + "? (boleh dikosongkan)");
-    if (reason === null) return;
-    void runAction(async () => {
-      await removeGroupMember(group.id, userId, reason.trim());
-      setMembers(await listMembers(group.id));
-      await onGroupChanged();
-    }, "Gagal mengeluarkan anggota.");
+    setActionError(null);
+    setDialogReason("");
+    setDialog({ kind: "kick", userId, name });
   }
 
   function makeOwner(userId: number, name: string) {
-    if (!window.confirm("Alihkan kepemilikan grup ke " + name + "? Kamu tidak lagi menjadi pemilik.")) return;
-    void runAction(async () => {
-      await transferGroupOwnership(group.id, userId);
-      setMembers(await listMembers(group.id));
-      await onGroupChanged();
-    }, "Gagal mengalihkan kepemilikan.");
+    setActionError(null);
+    setDialog({ kind: "owner", userId, name });
   }
 
   function leave() {
-    if (!window.confirm("Keluar dari grup ini?")) return;
+    setActionError(null);
+    setDialog({ kind: "leave" });
+  }
+
+  function closeDialog() {
+    if (!busy) setDialog(null);
+  }
+
+  function confirmDialog() {
+    const current = dialog;
+    if (!current) return;
     void runAction(async () => {
-      await leaveGroup(group.id);
-      await onGroupChanged(true);
-    }, "Gagal keluar dari grup.");
+      if (current.kind === "kick" && current.userId !== undefined) {
+        await removeGroupMember(group.id, current.userId, dialogReason.trim());
+        setMembers(await listMembers(group.id));
+        await onGroupChanged();
+      } else if (current.kind === "owner" && current.userId !== undefined) {
+        await transferGroupOwnership(group.id, current.userId);
+        setMembers(await listMembers(group.id));
+        await onGroupChanged();
+      } else if (current.kind === "leave") {
+        await leaveGroup(group.id);
+        await onGroupChanged(true);
+      }
+      setDialog(null);
+    }, "Aksi gagal. Coba lagi.");
   }
 
   async function changeRole(userId: number, role: "ADMIN" | "MEMBER") {
@@ -426,7 +460,7 @@ export default function GroupDetail({
             ))}
           </section>
 
-          {actionError && <small role="alert">{actionError}</small>}
+          {actionError && !dialog && <small role="alert">{actionError}</small>}
 
           <nav className="detail-tabs">
             <button className={tab === "anggota" ? "active" : ""} onClick={() => setTab("anggota")}>
@@ -461,46 +495,83 @@ export default function GroupDetail({
                       <strong>{member.user.name}</strong>
                       <small>{roleLabels[member.role]}</small>
                     </span>
-                    {group.role === "OWNER" && member.role !== "OWNER" && (
-                      <button
-                        className="member-role-action"
-                        disabled={busy}
-                        type="button"
-                        onClick={() =>
-                          void changeRole(member.user.id,
-                            member.role === "ADMIN" ? "MEMBER" : "ADMIN",
-                          )
-                        }
-                      >
-                        {member.role === "ADMIN" ? "Cabut admin" : "Jadikan admin"}
-                      </button>
-                    )}
                     {canManage && member.role !== "OWNER" && member.user.id !== myId && (
-                      <button
-                        className="member-role-action"
-                        disabled={busy}
-                        type="button"
-                        onClick={() => kickMember(member.user.id, member.user.name)}
-                      >
-                        Keluarkan
-                      </button>
-                    )}
-                    {group.role === "OWNER" && member.user.id !== myId && (
-                      <button
-                        className="member-role-action"
-                        disabled={busy}
-                        type="button"
-                        onClick={() => makeOwner(member.user.id, member.user.name)}
-                      >
-                        Jadikan pemilik
-                      </button>
+                      <div className="member-menu">
+                        <button
+                          type="button"
+                          className="member-menu-toggle"
+                          aria-label={"Tindakan untuk " + member.user.name}
+                          aria-haspopup="menu"
+                          aria-expanded={openMenuId === member.user.id}
+                          disabled={busy}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setOpenMenuId((current) =>
+                              current === member.user.id ? null : member.user.id,
+                            );
+                          }}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                            <circle cx="3" cy="8" r="1.5" fill="currentColor" />
+                            <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+                            <circle cx="13" cy="8" r="1.5" fill="currentColor" />
+                          </svg>
+                        </button>
+                        {openMenuId === member.user.id && (
+                          <div className="member-menu-list" role="menu">
+                            {group.role === "OWNER" && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  void changeRole(
+                                    member.user.id,
+                                    member.role === "ADMIN" ? "MEMBER" : "ADMIN",
+                                  );
+                                }}
+                              >
+                                {member.role === "ADMIN" ? "Cabut admin" : "Jadikan admin"}
+                              </button>
+                            )}
+                            {group.role === "OWNER" && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  makeOwner(member.user.id, member.user.name);
+                                }}
+                              >
+                                Jadikan pemilik
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="is-danger"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                kickMember(member.user.id, member.user.name);
+                              }}
+                            >
+                              Keluarkan
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 ))}
               </div>
-            <button className="member-role-action" disabled={busy} type="button" onClick={leave}>
-                Keluar dari grup
-              </button>
+            <button
+              type="button"
+              className="member-leave-button"
+              disabled={busy}
+              onClick={leave}
+            >
+              Keluar dari grup
+            </button>
             </section>
           )}
 
@@ -1012,6 +1083,60 @@ export default function GroupDetail({
           )}
         </div>
       </div>
+      {dialog && (
+        <div className="confirm-overlay" role="presentation" onClick={closeDialog}>
+          <div
+            className="confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="confirm-title">
+              {dialog.kind === "kick" && "Keluarkan " + dialog.name + "?"}
+              {dialog.kind === "owner" && "Jadikan " + dialog.name + " pemilik grup?"}
+              {dialog.kind === "leave" && "Keluar dari grup ini?"}
+            </h2>
+            {dialog.kind === "kick" && (
+              <label className="confirm-field">
+                <span>Alasan (opsional)</span>
+                <input
+                  value={dialogReason}
+                  maxLength={200}
+                  placeholder="Contoh: sudah pindah kos"
+                  onChange={(event) => setDialogReason(event.target.value)}
+                  autoFocus
+                />
+              </label>
+            )}
+            {dialog.kind === "owner" && (
+              <p>Kamu tidak lagi menjadi pemilik grup setelah ini.</p>
+            )}
+            {dialog.kind === "leave" && (
+              <p>Grup ini tidak akan muncul lagi di daftar grupmu.</p>
+            )}
+            {actionError && (
+              <p className="confirm-error" role="alert">
+                {actionError}
+              </p>
+            )}
+            <div className="confirm-actions">
+              <button type="button" className="confirm-cancel" disabled={busy} onClick={closeDialog}>
+                Batal
+              </button>
+              <button type="button" className="confirm-ok" disabled={busy} onClick={confirmDialog}>
+                {busy
+                  ? "Memproses..."
+                  : dialog.kind === "kick"
+                    ? "Keluarkan"
+                    : dialog.kind === "owner"
+                      ? "Alihkan"
+                      : "Keluar"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {taskPhoto && (
         <button
           type="button"
