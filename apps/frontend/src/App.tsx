@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { logout as apiLogout } from "@/api/auth";
 import { api, getSession, setUnauthorizedHandler } from "@/api/client";
+import { createGroup, listGroups } from "@/api/groups";
 import type { ApiUser } from "@/types/api";
 import { DesktopWelcome, Sidebar } from "@/components/layout";
 import {
@@ -35,7 +36,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => (getSession() ? "home" : "auth"));
   const [direction, setDirection] = useState<PushDirection>("none");
   const [transitionKey, setTransitionKey] = useState(0);
-  const [groups, setGroups] = useState(initialGroups);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [selectedGroup, setSelectedGroup] = useState(initialGroups[0]);
   const [userName, setUserName] = useState(currentUser.name);
   const [tab, setTab] = useState<GroupTab>("transaksi");
@@ -69,11 +70,14 @@ export default function App() {
   }, []);
 
   const isAuthRoute = route === "auth";
-  useEffect(() => {
+    useEffect(() => {
     if (isAuthRoute) return;
     api
       .get<ApiUser>("/me")
       .then((me) => setUserName(me.name))
+      .catch(() => {});
+    listGroups()
+      .then(setGroups)
       .catch(() => {});
   }, [isAuthRoute]);
 
@@ -142,20 +146,15 @@ export default function App() {
     setSelectedTransaction((current) => updateSplitNames(current));
   }
 
-  function addGroup(name: string) {
-    const group: Group = {
-      id: Date.now(),
-      name,
-      members: userName,
-      memberList: [{ id: currentUser.id, name: userName, code: "A1", role: "OWNER" }],
-      balance: 0,
-      role: "OWNER",
-      pendingTasks: 0,
-      createdMonth: new Date().getMonth(),
-    };
+    async function addGroup(name: string, idempotencyKey: string) {
+    const { group } = await createGroup(name, idempotencyKey);
     setGroups((items) => [group, ...items]);
     setSelectedGroup(group);
     navigate("history", "up");
+  }
+
+  async function joinGroup(): Promise<void> {
+    throw new Error("Gabung grup belum tersambung ke backend. Menyusul di langkah berikutnya.");
   }
 
   function updateSelectedGroup(update: Partial<Group>) {
@@ -166,7 +165,7 @@ export default function App() {
 
   function logout() {
     void apiLogout();
-    setGroups(initialGroups);
+    setGroups([]);
     setSelectedGroup(initialGroups[0]);
     setUserName(currentUser.name);
     setSelectedTransaction(initialTransactions[0]);
@@ -386,7 +385,7 @@ export default function App() {
     route === "home" ? (
       <DesktopWelcome />
     ) : route === "join" ? (
-      <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={addGroup} />
+      <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} />
     ) : route === "new" ? (
       <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} />
     ) : (
@@ -416,7 +415,7 @@ export default function App() {
             />
           )}
           {route === "join" && (
-            <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={addGroup} />
+            <GroupFormPage mode="join" onBack={() => navigate("home", "up")} onSave={joinGroup} />
           )}
           {route === "new" && (
             <GroupFormPage mode="new" onBack={() => navigate("home", "up")} onSave={addGroup} />

@@ -92,3 +92,27 @@ export type PaymentMethod = {
   accountNo: string | null;
   isActive: boolean;
 };
+
+export type GroupSummary = {
+  id: number;
+  name: string;
+  membership: string;
+  myRole: GroupRole;
+  memberCount: number;
+  balance: number;
+  pendingJoinRequests: number;
+};
+
+export type GroupCreated = {
+  id: number;
+  name: string;
+  code: string;
+  codeHidden: boolean;
+  joinRequiresApproval: boolean;
+  myRole: GroupRole;
+  membership: string;
+  memberCount: number;
+  memberLimit: number;
+  hasPhoto: boolean;
+  createdAt: string;
+};
