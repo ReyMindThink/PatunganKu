@@ -64,4 +64,4 @@ export const removeGroupMember = (id: number, userId: number, reason?: string) =
   api.post<unknown>(`/groups/${id}/members/${userId}/remove`, reason ? { reason } : {});
 export const leaveGroup = (id: number) => api.post<unknown>(`/groups/${id}/leave`);
 export const transferGroupOwnership = (id: number, userId: number) =>
-  api.post<unknown>(`/groups/${id}/ownership/transfer`, { userId });
+  api.post<unknown>(`/groups/${id}/ownership/transfer`, { toUserId: userId });

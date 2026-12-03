@@ -42,7 +42,7 @@ export default function PaymentPage({
         setDebts(data.myDebts);
         const first = data.myDebts[0];
         if (first) {
-          setRecipientId(first.to.id);
+          setRecipientId(first.party.id);
           setAmount(first.amount.toLocaleString("id-ID"));
         }
       })
@@ -73,7 +73,7 @@ export default function PaymentPage({
     };
   }, [groupId, recipientId]);
 
-  const debt = debts?.find((row) => row.to.id === recipientId) ?? null;
+  const debt = debts?.find((row) => row.party.id === recipientId) ?? null;
   const method = methods.find((row) => row.id === methodId) ?? null;
   const amountValue = Number(amount.replace(/\D/g, ""));
   const canSubmit = !!debt && !!method && amountValue > 0 && !busy;
@@ -85,8 +85,8 @@ export default function PaymentPage({
     setBusy(true);
     try {
       await onUpload({
-        receiverId: debt.to.id,
-        recipientName: debt.to.name,
+        receiverId: debt.party.id,
+        recipientName: debt.party.name,
         amount: amountValue,
         methodType: method.kind,
         methodId: method.kind === "CASH" ? undefined : method.id,
@@ -128,15 +128,15 @@ export default function PaymentPage({
             <select
               value={recipientId ?? ""}
               onChange={(event) => {
-                const next = debts.find((row) => row.to.id === Number(event.target.value));
+                const next = debts.find((row) => row.party.id === Number(event.target.value));
                 setRecipientId(Number(event.target.value));
                 if (next) setAmount(next.amount.toLocaleString("id-ID"));
                 setCopied(false);
               }}
             >
               {debts.map((row) => (
-                <option value={row.to.id} key={row.to.id}>
-                  {row.to.name} · utang Rp{row.amount.toLocaleString("id-ID")}
+                <option value={row.party.id} key={row.party.id}>
+                  {row.party.name} · utang Rp{row.amount.toLocaleString("id-ID")}
                 </option>
               ))}
             </select>
@@ -144,7 +144,7 @@ export default function PaymentPage({
 
           {debt && (
             <div className="payment-hero">
-              <span>Sisa utang kepada {debt.to.name}</span>
+              <span>Sisa utang kepada {debt.party.name}</span>
               <strong className="amount-mono">Rp{debt.amount.toLocaleString("id-ID")}</strong>
               <small>di {groupName}</small>
             </div>
@@ -184,7 +184,7 @@ export default function PaymentPage({
           {method && method.kind !== "CASH" && (
             <div className="bank-card">
               <span>Tujuan transfer</span>
-              <strong>{method.accountName ?? debt?.to.name}</strong>
+              <strong>{method.accountName ?? debt?.party.name}</strong>
               <button
                 type="button"
                 onClick={() => {

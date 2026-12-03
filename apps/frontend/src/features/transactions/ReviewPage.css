@@ -27,7 +27,7 @@
 
 .receipt-table > div {
   display: grid;
-  grid-template-columns: 32px 52px minmax(0, 1fr) 96px;
+  grid-template-columns: 32px 44px minmax(0, 1fr) 84px 92px;
   gap: 8px;
   padding: 4px 0;
   align-items: center;
@@ -284,4 +284,8 @@
   .custom-splits > div {
     grid-template-columns: minmax(0, 1fr) 120px;
   }
+}
+
+.receipt-item-row input:nth-child(4) {
+  text-align: right;
 }

@@ -82,8 +82,14 @@ export function uploadReceipt(groupId: number, id: number, file: File, idempoten
   return api.post<unknown>(`${base(groupId)}/${id}/receipt`, form, { idempotencyKey });
 }
 
+export type VerifyResult = {
+  transaction: ApiTransaction;
+  decision: { status: "VERIFIED" | "FAILED" | "NEEDS_REVIEW"; reason: string | null };
+  detected: { total: number | null; confidence: number | null };
+};
+
 export const verifyReceipt = (groupId: number, id: number, idempotencyKey?: string) =>
-  api.post<ApiTransaction>(`${base(groupId)}/${id}/receipt/verify`, undefined, { idempotencyKey });
+  api.post<VerifyResult>(`${base(groupId)}/${id}/receipt/verify`, undefined, { idempotencyKey });
 
 export const getReceiptItems = (groupId: number, id: number) =>
   api.get<ReceiptItems>(`${base(groupId)}/${id}/receipt/items`);
