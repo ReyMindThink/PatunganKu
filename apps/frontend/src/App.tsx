@@ -238,13 +238,14 @@ export default function App() {
     }
     await uploadReceipt(groupId, transactionId, file);
     const verified = await verifyReceipt(groupId, transactionId);
-    const receipt = verified.receipt ?? null;
+    const receipt = verified.transaction.receipt ?? null;
     const items = await getReceiptItems(groupId, transactionId).catch(() => null);
+    const status = verified.decision.status;
     setReceiptDraft({
       transactionId,
-      total: receipt?.detected.total ?? null,
+      total: verified.detected.total,
       merchant: receipt?.detected.merchant ?? null,
-      failed: receipt?.decision !== "VERIFIED",
+      failed: status !== "VERIFIED",
       reasonText: receipt?.reasonText ?? null,
       items: (items?.items ?? []).map((item) => ({
         quantity: String(item.qty),
@@ -252,7 +253,7 @@ export default function App() {
         price: item.subtotal,
       })),
     });
-    return { failed: receipt?.decision === "FAILED", message: receipt?.reasonText ?? undefined };
+    return { failed: status === "FAILED", message: receipt?.reasonText ?? undefined };
   }
 
   async function confirmReceipt(payload: ReviewPayload) {
