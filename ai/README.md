@@ -1,137 +1,120 @@
-# PANDUAN LENGKAP FINAL PROJECT BASIS DATA
-## Dataset C | DTETI UGM
+# Modul AI: Pembaca Struk
 
----
+Modul ini menerima satu foto, memutuskan apakah foto itu struk, lalu mengambil nama toko, daftar item, dan total dalam bentuk JSON. Backend memakainya sebagai isian awal di layar edit, jadi pengguna tetap bisa mengoreksi sebelum membagi tagihan.
 
-## URUTAN PENGERJAAN (WAJIB DIIKUTI)
+Dikerjakan oleh Bintang Khalifa Hadianto (AI Engineer, Kelompok 12).
 
-### STEP 1 — Setup Database
-1. Buka pgAdmin atau psql
-2. Buat database baru (contoh: `final_project`)
-3. Jalankan `schema.sql` → membuat semua tabel
-4. Jalankan `seed_master.sql` → mengisi data master (branch, category, product)
+## Cara kerja
 
----
+```
+foto -> YOLOv8s (cari dan potong struk) -> RapidOCR (baca teks)
+     -> validator (struk atau bukan) -> parser (item, total, nama toko) -> JSON
+```
 
-### STEP 2 — Import Data ke Staging
+- YOLOv8s (`struk_v4_best.pt`) satu kelas, `struk`. Dilatih dari `yolov8s.pt` dengan 1043 gambar (Roboflow versi 4).
+- Kalau skor YOLO 0,3 ke atas, OCR membaca potongan struk. Kalau lebih rendah, OCR membaca foto utuh. Ambang ini hanya memilih bagian yang dibaca OCR dan tidak menolak foto.
+- RapidOCR (ONNX) memakai model yang sudah jadi, tidak dilatih ulang.
+- Validator (`deteksi_struk.py`, versi `2026-12-01-r2`) berupa aturan: harga berformat Indonesia, kata "total", dan penanda slip EDC, bukti transfer, serta invoice. Keputusan `is_struk` selalu berasal dari sini.
+- Parser (`parser_struk_v2.py`) berupa aturan yang bekerja pada koordinat kotak OCR.
 
-**Opsi A: Pakai Python script (TERMUDAH)**
+## Isi folder
+
+- `pipeline_struk.py`: titik masuk, satu panggilan `proses(img)` menghasilkan JSON.
+- `deteksi_struk.py`: validator, pembuka gambar, dan pemuat model.
+- `parser_struk_v2.py`: parser item, total, subtotal, dan nama toko.
+- `struk_v4_best.pt`: bobot YOLOv8s (22,5 MB).
+- `layanan.py`: pembungkus HTTP (FastAPI) yang dipanggil backend.
+- `Dockerfile`, `requirements.txt`: untuk menjalankan layanan di Docker atau lokal.
+
+## Menjalankan
+
+Python 3.10 atau lebih baru, CPU saja.
+
 ```bash
-pip install psycopg2-binary
-# Edit DB_CONFIG di 03_import_staging.py sesuai koneksi kamu
-python3 03_import_staging.py
+cd ai
+python3 -m venv env && source env/bin/activate
+pip install -r requirements.txt
+STRUK_MODEL=$PWD/struk_v4_best.pt uvicorn layanan:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-**Opsi B: Import manual di pgAdmin**
+Setelah menyala:
 
-Untuk CSV:
-- Klik kanan tabel `staging_customer_csv` → Import/Export
-- Pilih file `customers_C.csv`, format CSV, header ON
+- `GET /sehat` memeriksa layanan dan nama model.
+- `POST /baca-struk` menerima multipart dengan field `file` dan membalas JSON di bawah.
 
-Untuk JSON (di psql):
-```sql
-\set content `cat /path/to/sales_transactions_C.json`
-INSERT INTO staging_sales_json(payload)
-SELECT jsonb_array_elements(:'content'::jsonb);
+`--workers 1` disengaja. OCR memakai CPU penuh, jadi permintaan antre, tidak berjalan paralel. Muat model pertama kali memakan sekitar 13 detik.
+
+Tanpa layanan HTTP, modul bisa dipakai langsung:
+
+```python
+import pipeline_struk
+
+pipeline_struk.muat_model()                         # sekali saat start
+img = pipeline_struk.buka_gambar("/path/foto.jpg")  # PIL RGB, EXIF diputar
+hasil = pipeline_struk.proses(img)                  # dict siap dijadikan JSON
 ```
 
----
-
-### STEP 3 — Jalankan Pipeline Utama
-Jalankan file `01_main_pipeline.sql` di pgAdmin/psql.
-
-File ini secara otomatis akan:
-- Membuat Trigger 1 (audit) dan Trigger 2 (update total)
-- Membuat Function fn_calc_sales_total
-- Membuat Procedure proc_load_customers dan proc_load_sales
-- Membuat VIEW vw_sales_summary
-- Memanggil CALL proc_load_customers() dan CALL proc_load_sales()
-- Menjalankan Query Validasi Q1-Q14
-
----
-
-### STEP 4 — Bonus OLAP
-Jalankan file `04_bonus_olap.sql` di pgAdmin/psql.
-
-File ini akan:
-- Membuat tabel dimensi: dim_customer, dim_product, dim_branch, dim_date
-- Membuat fact table: fact_sales
-- Melakukan ETL dari OLTP ke OLAP
-- Menjalankan 5 query OLAP analitik
-
----
-
-## MASALAH DATA YANG DITANGANI (DATA QUALITY)
-
-| Masalah | Contoh di CSV | Penanganan |
-|---------|--------------|------------|
-| Spasi di nama | `  Rudi Hartono  ` | TRIM() |
-| Typo kota | `Jakrta` | Replace → `Jakarta` |
-| Kota kosong | ` ` atau NULL | Default → `Unknown` |
-| Tanggal kosong | NULL | Default → `2024-01-01` |
-| Duplikat nama customer | `Rudi Hartono` muncul 5x | ON CONFLICT DO NOTHING |
-| Transaksi duplikat | external_sales_id sama | ON CONFLICT DO NOTHING |
-| Produk tidak valid di JSON | Nama produk tidak ada di master | Di-skip, pesan NOTICE |
-| Price sebagai string di JSON | `"price": "50000"` | Cast ke NUMERIC |
-
----
-
-## PENJELASAN DATABASE OBJECTS
-
-### TRIGGER 1: trg_audit_sales_detail
-- Aktif: AFTER INSERT pada sales_detail
-- Fungsi: Mencatat setiap insert ke tabel audit_sales_detail
-- Tujuan: Audit trail untuk keperluan tracking
-
-### TRIGGER 2: trg_update_total_amount
-- Aktif: AFTER INSERT/UPDATE/DELETE pada sales_detail
-- Fungsi: Recalculate sales.total_amount secara otomatis
-- Tujuan: Menjaga konsistensi total_amount dengan detail transaksi
-
-### FUNCTION: fn_calc_sales_total(sales_id)
-- Input: sales_id (BIGINT)
-- Output: total amount (NUMERIC)
-- Fungsi: Menghitung ulang total dari sales_detail untuk validasi
-
-### PROCEDURE: proc_load_customers()
-- Fungsi: Baca staging → cleansing → insert ke customer
-- Cleansing: trim nama, fix typo kota, default created_at
-- Deduplication: ON CONFLICT (full_name) DO NOTHING
-
-### PROCEDURE: proc_load_sales()
-- Fungsi: Baca staging JSON → insert ke sales + sales_detail
-- Skip: customer tidak ditemukan, branch tidak ditemukan, produk tidak valid
-- Deduplication: ON CONFLICT (external_sales_id) DO NOTHING
-
-### VIEW: vw_sales_summary
-- Menggabungkan: sales, customer, branch, sales_detail, product, category
-- Berguna untuk: laporan transaksi lengkap dengan semua atribut
-
----
-
-## STAR SCHEMA OLAP
-
-```
-                    dim_date
-                        |
-dim_customer ---- fact_sales ---- dim_branch
-                        |
-                   dim_product
+```bash
+STRUK_MODEL=/path/absolut/struk_v4_best.pt python pipeline_struk.py foto1.jpg foto2.png
+python deteksi_struk.py --selftest    # harus mencetak "selftest: LULUS"
 ```
 
-**Grain**: 1 baris fact_sales = 1 item dalam 1 transaksi (sales_detail)
+## Keluaran
 
-**Measures di fact_sales**:
-- qty: jumlah item terjual
-- unit_price: harga satuan
-- subtotal: qty × unit_price (additive, bisa di-SUM)
+Contoh bentuk saja, bukan hasil dari foto nyata.
 
----
+```json
+{
+  "versi": {"deteksi": "2026-12-01-r2", "pipeline": "2026-12-02-p1"},
+  "is_struk": true,
+  "yolo": {"skor": 0.91, "ambang": 0.3, "terdeteksi": true, "kotak_xyxy": [12.0, 30.5, 410.2, 980.0]},
+  "ocr": {"sumber": "potongan_yolo", "valid": true, "fitur": {"n_baris_harga": 6, "ada_total": true}},
+  "hasil": {
+    "nama_toko": "Contoh Toko",
+    "items": [{"nama": "Contoh Item", "qty": 2, "harga": 40000}],
+    "total": 44000,
+    "subtotal": 40000,
+    "selisih_dari_item": 4000,
+    "peringatan": []
+  },
+  "waktu_detik": {"yolo": 0.4, "ocr": 1.7, "parser": 0.01, "total": 2.1}
+}
+```
 
-## QUERY OLAP YANG DISEDIAKAN
+Hal yang perlu diperhatikan pemanggil:
 
-1. **OLAP Q1**: Total omzet per cabang per bulan
-2. **OLAP Q2**: Total omzet per kategori + persentase
-3. **OLAP Q3**: Top 5 customer berdasarkan total pembelian
-4. **OLAP Q4**: Top 10 produk berdasarkan omzet
-5. **OLAP Q5**: Perbandingan omzet weekday vs weekend
+- Kalau `is_struk` bernilai `false`, `hasil` berisi `null`. Arahkan pengguna ke isian manual.
+- `hasil.total` bernilai `null` kalau total tidak ditemukan. Jangan tampilkan 0, minta pengguna mengisinya.
+- `harga` tiap item adalah total baris (harga satuan dikali jumlah).
+- Nama toko dan nama item hanya tebakan dan bisa salah, jadi layar edit harus memungkinkan koreksi.
+- Teks OCR hanya keluar kalau `proses(img, sertakan_teks=True)`. Bawaannya mati karena teks struk bisa memuat data pribadi.
+
+## Hasil pengujian
+
+Semua angka berasal dari sampel kecil dan bukan akurasi final.
+
+- YOLO pada 24 foto struk HP (ambang 0,3): recall 87,5% (21/24), presisi 95,5%. Set ini dipakai untuk memilih model, jadi angkanya cenderung optimis.
+- YOLO pada uji bersih: 15 dari 15 struk nyata terdeteksi. Satu foto yang ternyata ada di data latih sudah dikeluarkan dari hitungan.
+- Validator pada uji bersih 20 foto: 17 benar.
+- Parser pada uji bersih 6 struk termal: total benar 5/6, alur penuh benar 4/6.
+- Foto dengan banyak kertas: YOLO tidak memberi kotak (0/7, 0/7, 0/6), dan keputusan jatuh ke OCR dan validator.
+
+Waktu proses diukur di VM Azure B2ls_v2 (2 vCPU, 4 GiB, Ubuntu 24.04) dengan 26 foto, 3 kali ulang: rata-rata 2,30 detik per foto, terlama 5,84 detik, pemanasan 3,93 detik, memori puncak sekitar 1,4 GB. Tiga permintaan bersamaan rata-rata 6,0 detik, tidak lebih cepat daripada antrean. Pengukuran dilakukan saat VM tidak menjalankan layanan lain.
+
+## Batasan
+
+- Struk harus menjadi objek utama di foto. Di foto meja penuh kertas, YOLO tidak mendeteksi.
+- Struk digital asli (e-receipt, PDF) belum masuk set uji bersih.
+- Validator menolak struk yang harganya tanpa pemisah ribuan dan yang tulisan "Total"-nya tertutup. Dua dokumen berbahasa Inggris dari Amerika pernah salah diterima.
+- Nama item sering kotor, misalnya jumlah menempel atau salah baca OCR.
+
+## Memastikan berkas sama dengan yang diuji
+
+Jalankan `shasum -a 256 <berkas>` lalu cocokkan dengan tabel ini.
+
+| Berkas | sha256 |
+|---|---|
+| `struk_v4_best.pt` | `e9c775bf0a199105a43202b0a051da8970d892b0ec0af29c03de41d6d237f4c8` |
+| `deteksi_struk.py` | `0b34779db3cbcf956838e0459e1b030dd161d2e044bc5f12b368fcd9cd6205a8` |
+| `parser_struk_v2.py` | `84ff8a3e4071ef071efc32503427fb9da96ef9b544c3e8c8bf48f3abf6475c74` |
+| `pipeline_struk.py` | `bb24c3dcdb353b460acec98a28938d6c0fdca247f52b534c343aaecaefa615a8` |
