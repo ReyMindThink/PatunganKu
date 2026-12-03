@@ -173,6 +173,42 @@
             </div>
         </div>
 
+        <!-- HASIL AKHIR -->
+        <div class="card">
+            <h2>Hasil Akhir: Aplikasi yang Berjalan</h2>
+            <p>PatunganKu sudah di-hosting pada layanan IaaS (Microsoft Azure) dan dapat diakses secara remote lewat HTTPS.</p>
+            <table>
+                <tr>
+                    <th>Komponen</th>
+                    <th>Keterangan</th>
+                </tr>
+                <tr>
+                    <td><strong>Aplikasi (live)</strong></td>
+                    <td><a href="https://patunganku.eastasia.cloudapp.azure.com/" target="_blank" rel="noopener">patunganku.eastasia.cloudapp.azure.com</a></td>
+                </tr>
+                <tr>
+                    <td><strong>Repositori</strong></td>
+                    <td><a href="https://github.com/ReyMindThink/PatunganKu" target="_blank" rel="noopener">github.com/ReyMindThink/PatunganKu</a></td>
+                </tr>
+                <tr>
+                    <td><strong>Hosting (IaaS)</strong></td>
+                    <td>Satu VM Ubuntu 24.04 di Azure yang menjalankan tiga kontainer lewat Docker Compose: Caddy (HTTPS otomatis dan penyaji web), backend API, dan layanan AI pembaca struk.</td>
+                </tr>
+                <tr>
+                    <td><strong>Data</strong></td>
+                    <td>Azure SQL Database untuk data aplikasi dan Azure Blob Storage (container privat) untuk foto struk.</td>
+                </tr>
+                <tr>
+                    <td><strong>Teknologi</strong></td>
+                    <td>React 19 dan Vite (frontend), Node.js dan Express (backend), YOLOv8 dengan OCR (verifikasi struk).</td>
+                </tr>
+                <tr>
+                    <td><strong>Pengujian</strong></td>
+                    <td>45 kasus uji pada laporan Software Testing (43 lulus, 2 gagal) dan 818 tes unit backend yang lulus.</td>
+                </tr>
+            </table>
+        </div>
+
         <!-- LATAR BELAKANG & MASALAH -->
         <div class="card">
             <h2>Latar Belakang & Permasalahan</h2>
