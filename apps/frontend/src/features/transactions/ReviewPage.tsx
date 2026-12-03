@@ -1,82 +1,96 @@
 import { useState } from "react";
 import Icon from "@/components/ui/Icon";
 import { Page, PageHeader } from "@/components/layout";
-import { extractedItems } from "@/data/mockData";
-import type { ReceiptSubmission, TransactionSplit } from "@/types";
+import type { ReceiptDraft, ReviewPayload } from "@/types";
 import "./ReviewPage.css";
 
-const RECEIPT_TOTAL = 304000;
-
 type Split = {
+  userId: number;
   name: string;
   included: boolean;
   amount: number;
 };
 
+type Row = { quantity: string; name: string; price: string };
+
+const toNumber = (value: string) => Number(value.replace(/\D/g, "")) || 0;
+
+function equalShares(total: number, count: number) {
+  const base = Math.floor(total / Math.max(1, count));
+  return { base, last: total - base * (Math.max(1, count) - 1) };
+}
+
 export default function ReviewPage({
+  draft,
+  members,
   onBack,
   onConfirm,
-  verificationFailed,
-  members,
 }: {
+  draft: ReceiptDraft;
+  members: { id: number; name: string }[];
   onBack: () => void;
-  onConfirm: (
-    submission: Pick<
-      ReceiptSubmission,
-      "name" | "amount" | "memberNames" | "splits" | "verificationFailed"
-    >,
-  ) => void;
-  verificationFailed: boolean;
-  members: string[];
+  onConfirm: (payload: ReviewPayload) => Promise<void>;
 }) {
-  const [transactionName, setTransactionName] = useState("Pizza Pora");
-  const [items, setItems] = useState(
-    extractedItems.map(([quantity, name, price]) => ({ quantity, name, price })),
+  const [transactionName, setTransactionName] = useState(draft.merchant?.trim() || "Belanja");
+  const [amountText, setAmountText] = useState(draft.total ? String(draft.total) : "");
+  const [rows, setRows] = useState<Row[]>(
+    draft.items.map((item) => ({ quantity: item.quantity, name: item.name, price: String(item.price) })),
   );
   const [splitMode, setSplitMode] = useState<"equal" | "custom">("equal");
-  const [splits, setSplits] = useState<Split[]>(() => {
-    const equalShare = Math.floor(RECEIPT_TOTAL / Math.max(1, members.length));
-    return members.map((name, index) => ({
-      name,
-      included: true,
-      amount:
-        index === members.length - 1
-          ? RECEIPT_TOTAL - equalShare * (members.length - 1)
-          : equalShare,
-    }));
-  });
-
-  const customTotal = splits.reduce(
-    (total, split) => total + (split.included ? split.amount : 0),
-    0,
+  const [splits, setSplits] = useState<Split[]>(() =>
+    members.map((member) => ({ userId: member.id, name: member.name, included: true, amount: 0 })),
   );
-  const remaining = RECEIPT_TOTAL - customTotal;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const total = toNumber(amountText);
+  const itemsTotal = rows.reduce((sum, row) => sum + toNumber(row.price), 0);
+  const { base, last } = equalShares(total, members.length);
+  const customTotal = splits.reduce((sum, split) => sum + (split.included ? split.amount : 0), 0);
+  const remaining = total - customTotal;
   const isSplitValid =
     splitMode === "equal" || (splits.some((split) => split.included) && remaining === 0);
+  const canSubmit = !!transactionName.trim() && total > 0 && isSplitValid && !saving;
 
   function updateSplit(index: number, update: Partial<Split>) {
     setSplits((current) =>
-      current.map((split, splitIndex) =>
-        splitIndex === index ? { ...split, ...update } : split,
-      ),
+      current.map((split, splitIndex) => (splitIndex === index ? { ...split, ...update } : split)),
     );
   }
 
-  function getSubmittedSplits(): TransactionSplit[] {
-    if (splitMode === "custom") {
-      return splits
-        .filter((split) => split.included)
-        .map((split) => ({ memberName: split.name, amount: split.amount }));
-    }
+  function updateRow(index: number, update: Partial<Row>) {
+    setRows((current) => current.map((row, rowIndex) => (rowIndex === index ? { ...row, ...update } : row)));
+  }
 
-    const equalShare = Math.floor(RECEIPT_TOTAL / Math.max(1, members.length));
-    return members.map((memberName, index) => ({
-      memberName,
-      amount:
-        index === members.length - 1
-          ? RECEIPT_TOTAL - equalShare * (members.length - 1)
-          : equalShare,
-    }));
+  async function submit() {
+    setError("");
+    setSaving(true);
+    try {
+      const items = rows
+        .filter((row) => row.name.trim())
+        .map((row) => ({
+          name: row.name.trim(),
+          qty: Math.max(1, toNumber(row.quantity)),
+          subtotal: toNumber(row.price),
+        }));
+      const payload: ReviewPayload =
+        splitMode === "custom"
+          ? {
+              name: transactionName.trim(),
+              amount: total,
+              mode: "CUSTOM",
+              participants: splits
+                .filter((split) => split.included && split.amount > 0)
+                .map((split) => ({ userId: split.userId, amount: split.amount })),
+              items,
+            }
+          : { name: transactionName.trim(), amount: total, mode: "EQUAL_ALL", items };
+      await onConfirm(payload);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal mengirim transaksi. Coba lagi.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -99,12 +113,32 @@ export default function ReviewPage({
         </label>
         <p>Periksa nama transaksi, jumlah, dan item sebelum dikirim untuk persetujuan admin</p>
 
-        {verificationFailed && (
+        {draft.failed && (
           <div className="approval-note receipt-verification-note" role="status">
             <strong>Struk belum terverifikasi AI</strong>
             <span>
-              Keterangan ini akan disertakan pada pengajuan agar admin dapat meninjau struk dengan
-              lebih cermat.
+              {draft.reasonText ?? "AI tidak dapat memastikan struk ini."} Keterangan ini akan
+              disertakan pada pengajuan agar admin dapat meninjau struk dengan lebih cermat.
+            </span>
+          </div>
+        )}
+
+        <label className="review-name">
+          <span>Total belanja (Rp)</span>
+          <input
+            className="amount-mono"
+            inputMode="numeric"
+            value={amountText}
+            onChange={(event) => setAmountText(event.target.value.replace(/\D/g, ""))}
+            placeholder="0"
+          />
+        </label>
+        {draft.total !== null && draft.total !== total && total > 0 && (
+          <div className="approval-note" role="status">
+            <strong>Total berbeda dari bacaan AI</strong>
+            <span>
+              AI membaca Rp{draft.total.toLocaleString("id-ID")}. Admin akan melihat perbedaan ini
+              saat meninjau.
             </span>
           </div>
         )}
@@ -116,64 +150,39 @@ export default function ReviewPage({
             <b>Nama item</b>
             <b>Total</b>
           </div>
-          {items.map((item, index) => (
-            <div className="receipt-item-row" key={`${item.name}-${index}`}>
+          {rows.map((row, index) => (
+            <div className="receipt-item-row" key={index}>
               <button
                 className="receipt-delete-item"
                 type="button"
-                aria-label={`Hapus item ${item.name || index + 1}`}
-                onClick={() =>
-                  setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))
-                }
+                aria-label={`Hapus item ${row.name || index + 1}`}
+                onClick={() => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))}
               >
                 <Icon name="trash" size={16} />
               </button>
               <input
                 className="amount-mono"
-                aria-label={`Jumlah ${item.name}`}
-                value={item.quantity}
-                onChange={(event) =>
-                  setItems((current) =>
-                    current.map((value, itemIndex) =>
-                      itemIndex === index ? { ...value, quantity: event.target.value } : value,
-                    ),
-                  )
-                }
+                aria-label={`Jumlah ${row.name}`}
+                value={row.quantity}
+                onChange={(event) => updateRow(index, { quantity: event.target.value })}
               />
               <input
                 aria-label={`Nama item ${index + 1}`}
-                value={item.name}
-                onChange={(event) =>
-                  setItems((current) =>
-                    current.map((value, itemIndex) =>
-                      itemIndex === index ? { ...value, name: event.target.value } : value,
-                    ),
-                  )
-                }
+                value={row.name}
+                onChange={(event) => updateRow(index, { name: event.target.value })}
               />
               <input
                 className="amount-mono"
-                aria-label={`Harga ${item.name}`}
-                value={item.price}
-                onChange={(event) =>
-                  setItems((current) =>
-                    current.map((value, itemIndex) =>
-                      itemIndex === index ? { ...value, price: event.target.value } : value,
-                    ),
-                  )
-                }
+                aria-label={`Harga ${row.name}`}
+                value={row.price}
+                onChange={(event) => updateRow(index, { price: event.target.value })}
               />
             </div>
           ))}
           <button
             className="add-item-button"
             type="button"
-            onClick={() =>
-              setItems((current) => [
-                ...current,
-                { quantity: "1", name: "Item baru", price: "Rp0" },
-              ])
-            }
+            onClick={() => setRows((current) => [...current, { quantity: "1", name: "", price: "0" }])}
           >
             <Icon name="plus" size={14} />
             <span>Tambah item</span>
@@ -181,8 +190,14 @@ export default function ReviewPage({
           <hr className="receipt-divider" />
           <div className="table-total">
             <b>Total belanja</b>
-            <strong className="amount-mono">Rp304.000</strong>
+            <strong className="amount-mono">Rp{total.toLocaleString("id-ID")}</strong>
           </div>
+          {rows.length > 0 && itemsTotal !== total && (
+            <small className="items-difference">
+              Jumlah item Rp{itemsTotal.toLocaleString("id-ID")}. Selisihnya bisa berupa pajak,
+              diskon, atau pembulatan. Tagihan tetap dibagi dari total belanja.
+            </small>
+          )}
         </div>
 
         <section className="split-editor">
@@ -213,23 +228,20 @@ export default function ReviewPage({
             <div className="split-summary">
               <span>Dibagi rata ke {members.length} anggota</span>
               <strong className="amount-mono">
-                Rp
-                {Math.floor(RECEIPT_TOTAL / Math.max(1, members.length)).toLocaleString("id-ID")}{" "}
-                / orang
+                Rp{base.toLocaleString("id-ID")}
+                {last !== base ? `, satu orang Rp${last.toLocaleString("id-ID")}` : ""} / orang
               </strong>
             </div>
           ) : (
             <>
               <div className="custom-splits">
                 {splits.map((split, index) => (
-                  <div className={!split.included ? "is-excluded" : ""} key={split.name}>
+                  <div className={!split.included ? "is-excluded" : ""} key={split.userId}>
                     <label>
                       <input
                         type="checkbox"
                         checked={split.included}
-                        onChange={(event) =>
-                          updateSplit(index, { included: event.target.checked })
-                        }
+                        onChange={(event) => updateSplit(index, { included: event.target.checked })}
                       />
                       <span>{split.name}</span>
                     </label>
@@ -238,11 +250,11 @@ export default function ReviewPage({
                       <input
                         type="number"
                         min={0}
-                        max={RECEIPT_TOTAL}
+                        max={total}
                         disabled={!split.included}
                         value={split.amount}
                         onChange={(event) =>
-                          updateSplit(index, { amount: Number(event.target.value) || 0 })
+                          updateSplit(index, { amount: Math.floor(Number(event.target.value)) || 0 })
                         }
                       />
                     </span>
@@ -269,23 +281,17 @@ export default function ReviewPage({
           <span>Setelah dikirim, pemilik atau admin grup akan meninjau tagihan ini</span>
         </div>
 
-        <button
-          className="primary-button"
-          disabled={!transactionName.trim() || !isSplitValid}
-          onClick={() => {
-            const submittedSplits = getSubmittedSplits();
-            onConfirm({
-              name: transactionName.trim(),
-              amount: RECEIPT_TOTAL,
-              memberNames: submittedSplits.map((split) => split.memberName),
-              splits: submittedSplits,
-              verificationFailed,
-            });
-          }}
-        >
-          Kirim ke admin
+        {error && (
+          <div className="upload-error" role="alert">
+            <strong>Transaksi belum terkirim</strong>
+            <span>{error}</span>
+          </div>
+        )}
+
+        <button className="primary-button" disabled={!canSubmit} onClick={() => void submit()}>
+          {saving ? "Mengirim..." : "Kirim ke admin"}
         </button>
-        <button className="plain-button" onClick={onBack}>
+        <button className="plain-button" disabled={saving} onClick={onBack}>
           Ganti foto struk
         </button>
       </section>

@@ -71,7 +71,7 @@ export function buatLayananKeanggotaan({ db, ledger, penyimpananFoto = null, not
     await notifikasi.buat(tx, { userIds: await adminGrup(tx, ctx.groupId, ctx.userId), groupId: ctx.groupId, type: "MEMBER_LEFT", payload: { userId: ctx.userId, name: saya?.name ?? null, removed: false } });
   }
 
-  async function keluarkan(tx, ctx, targetId, { reason, overrideBalance }) {
+  async function keluarkan(tx, ctx, targetId, { reason }) {
     if (adalahAdmin(ctx.role) === false) throw new HttpError(403, "forbidden", "Aksi ini membutuhkan peran OWNER atau ADMIN.");
     if (targetId === ctx.userId) throw new HttpError(400, "validation-failed", "Data yang dikirim tidak valid.", [{ field: "userId", message: "Gunakan keluar grup untuk keluar sendiri." }]);
     const m = await muatAnggota(tx, ctx.groupId, targetId);
@@ -79,17 +79,10 @@ export function buatLayananKeanggotaan({ db, ledger, penyimpananFoto = null, not
     if (m.role === GROUP_ROLE.OWNER) throw new HttpError(403, "forbidden", "OWNER tidak dapat dikeluarkan.");
     if (m.role === GROUP_ROLE.ADMIN) throw konflik("Turunkan admin ini menjadi anggota biasa lebih dulu.");
     const blockers = await penghalangSaldo(ctx.groupId, targetId);
-    const lewati = blockers.length > 0 && overrideBalance === true;
-    if (blockers.length > 0 && lewati === false) throw diblokir(blockers);
-    if (lewati && (typeof reason !== "string" || reason.trim() === "")) {
-      throw new HttpError(400, "validation-failed", "Data yang dikirim tidak valid.", [{ field: "reason", message: "Alasan wajib diisi bila mengeluarkan anggota yang masih punya saldo." }]);
-    }
+    if (blockers.length > 0) throw diblokir(blockers);
     const hasil = await selesaikanKeluar(tx, { userId: targetId, groupId: ctx.groupId, status: "REMOVED", alasan: "REMOVED", waktu: new Date(sekarang()) });
     if (hasil.berubah === false) throw konflik("Anggota ini sudah tidak aktif.");
     await catatAudit(tx, { groupId: ctx.groupId, actorId: ctx.userId, entity: "Group", entityId: ctx.groupId, action: "MEMBER_REMOVE", newValue: { userId: targetId }, reason });
-    if (lewati) {
-      await catatAudit(tx, { groupId: ctx.groupId, actorId: ctx.userId, entity: "Group", entityId: ctx.groupId, action: "OVERRIDE_LEAVE", newValue: { userId: targetId, owes: blockers[0].owes, owed: blockers[0].owed }, reason });
-    }
     // Alasan hanya masuk riwayat: tidak ada di notifikasi (kontrak 11.6).
     await notifikasi.buat(tx, { userIds: [targetId], groupId: ctx.groupId, type: "MEMBERSHIP_CHANGED", payload: { change: "REMOVED" } });
     await notifikasi.buat(tx, { userIds: await adminGrup(tx, ctx.groupId, ctx.userId), groupId: ctx.groupId, type: "MEMBER_LEFT", payload: { userId: targetId, name: m.user.name, removed: true } });

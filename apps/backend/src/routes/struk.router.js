@@ -3,7 +3,7 @@
 // membandingkan sidik isi permintaan, dan isi multipart tidak ikut ke req.body, jadi sidik berkas
 // dimasukkan ke req.body supaya kunci yang sama dengan berkas lain ditolak (idempotency-key-reuse).
 // Verifikasi memakai instance idempotensi sendiri dengan batas transaksi lebih panjang karena
-// memanggil Gemini, dan dibatasi lajunya per pengguna (biaya layanan luar).
+// memanggil layanan pembaca, dan dibatasi lajunya per pengguna (biaya layanan luar).
 import { Router } from "express";
 import multer from "multer";
 import { STRUK } from "../config/constants.js";

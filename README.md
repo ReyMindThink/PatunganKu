@@ -15,7 +15,7 @@ Senior Project, DTETI FT UGM, Kelompok 12 (Senior Project Jaringan Komputer, Kom
 | Bagian | Status | Bukti |
 | --- | --- | --- |
 | Backend v2 | 39 endpoint berjalan (37 domain dan 2 kesehatan) | CI hijau pada commit `7c1f566`: 655 tes unit dan 134 tes integrasi di SQL Server 2022 asli |
-| Verifikasi struk AI | Berjalan lewat Gemini API dengan ekstraksi minimal (struk atau bukan, total, keyakinan, nama toko, waktu) | Satu foto uji asap berhasil. Belum ada angka akurasi resmi, jadi tidak ada klaim akurasi di sini |
+| Verifikasi struk AI | Berjalan lewat layanan pembaca milik tim (YOLO + OCR + parser aturan) dengan ekstraksi minimal (struk atau bukan, total, nama toko) | Diuji pada 4 foto struk nyata: total terbaca benar 4 dari 4, nama toko benar 1 dari 4, waktu transaksi belum dibaca. Sampel masih kecil, jadi bukan angka akurasi resmi |
 | Container | Dockerfile dan compose produksi terbukti berjalan lokal (build, health, berhenti bersih) | Dibuktikan di mesin pengembang, bukan di CI |
 | Penyimpanan berkas | Unggah, baca, dan hapus terbukti terhadap Azurite (emulator lokal) | Belum diuji terhadap Azure Blob sungguhan |
 | Azure | Belum ada sumber daya yang dibuat | Rencana jaringan dan deploy ada di `docs/deploy-azure.md` (draf) |
@@ -58,7 +58,7 @@ Penalang wajib punya minimal satu metode pembayaran aktif sebelum bisa mengirim 
 | Backend | Node.js (v22 atau lebih baru), Express 5, JavaScript ESM |
 | Database | SQL Server 2022 lewat Prisma 7 (Docker untuk lokal, Azure SQL direncanakan) |
 | Penyimpanan berkas | Azure Blob Storage (Azurite untuk lokal) |
-| Verifikasi struk | Gemini API lewat REST |
+| Verifikasi struk | Layanan pembaca milik tim (Python, FastAPI) lewat HTTP |
 | Validasi dan keamanan | zod, bcryptjs, jsonwebtoken (HS256), multer |
 | Frontend | React 19, TypeScript, Vite, pnpm |
 | Kontainer | Docker dan Docker Compose |
@@ -69,7 +69,7 @@ Penalang wajib punya minimal satu metode pembayaran aktif sebelum bisa mengirim 
 ```
 Klien -> app.js -> rute -> layanan -> Prisma -> SQL Server
                     |        |-> lib/blob.js (Azure Blob / Azurite)
-                    |        |-> lib/pemverifGemini.js (Gemini API)
+                    |        |-> lib/pembacaStrukLokal.js (layanan pembaca struk)
                     |-> middleware: requireAuth, requireMember, validate, idempoten
 ```
 
@@ -91,7 +91,7 @@ PatunganKu/
 │   │   ├── scripts/       # pemeriksa sintaks, penilai verifikasi struk
 │   │   ├── src/
 │   │   │   ├── config/    # env (divalidasi), konstanta
-│   │   │   ├── lib/       # prisma, blob, pemverifikasi Gemini, shutdown
+│   │   │   ├── lib/       # prisma, blob, klien pembaca struk, shutdown
 │   │   │   ├── middlewares/
 │   │   │   ├── routes/    # pabrik router murni dan penyambungnya
 │   │   │   ├── services/  # logika bisnis (pabrik murni, dependensi disuntik)
@@ -126,7 +126,7 @@ npm run dev
 curl http://localhost:4000/api/health
 ```
 
-Prasyarat: Git, Node.js 22 atau lebih baru, Docker Desktop. Kunci Gemini diperlukan hanya untuk verifikasi struk.
+Prasyarat: Git, Node.js 22 atau lebih baru, Docker Desktop. Verifikasi struk membutuhkan layanan pembaca di folder `ai/` (Python), lihat `apps/backend/SETUP.md`.
 
 ## Tes dan CI
 
@@ -137,11 +137,11 @@ npm test                    # 655 tes unit, tanpa database
 npm run test:integration    # 134 tes di SQL Server (DB_NAME harus berakhiran _test)
 ```
 
-Pada setiap push, GitHub Actions menjalankan pemeriksaan sintaks, tes unit, migrasi ke database kosong, pemeriksaan bahwa skema Prisma sama dengan migration, lalu tes integrasi di SQL Server 2022 asli. Tes integrasi tidak berjalan di CI untuk jalur Gemini dan Azure Blob: keduanya memakai pengganti di tes.
+Pada setiap push, GitHub Actions menjalankan pemeriksaan sintaks, tes unit, migrasi ke database kosong, pemeriksaan bahwa skema Prisma sama dengan migration, lalu tes integrasi di SQL Server 2022 asli. Tes integrasi tidak berjalan di CI untuk jalur layanan pembaca struk dan Azure Blob: keduanya memakai pengganti di tes.
 
 ## Panduan demo
 
-Langkah demo end-to-end (daftar, grup, struk, saldo, pelunasan) ada di `docs/panduan-demo.md`. Demo membutuhkan satu foto struk milik sendiri dan kunci Gemini.
+Langkah demo end-to-end (daftar, grup, struk, saldo, pelunasan) ada di `docs/panduan-demo.md`. Demo membutuhkan satu foto struk milik sendiri dan layanan pembaca struk yang berjalan.
 
 ## Dokumentasi
 
@@ -169,7 +169,7 @@ Batas yang diketahui: tidak ada refresh token (token berlaku 1 jam tanpa pencabu
 
 ## Yang sengaja tidak ada
 
-Pembagian selain rata untuk semua anggota (subset, kustom, per item), dana kelompok, notifikasi dan email, chat, real-time (Socket.IO), peran admin tambahan dan undangan, serta refresh token. Semuanya direncanakan di tahap berikutnya pada `docs/roadmap.md` dan dipotong dari jalur minimum Senior Project. Verifikasi struk memakai Gemini sementara merangkap tahap deteksi yang semula direncanakan untuk YOLOv8.
+Pembagian selain rata untuk semua anggota (subset, kustom, per item), dana kelompok, notifikasi dan email, chat, real-time (Socket.IO), peran admin tambahan dan undangan, serta refresh token. Semuanya direncanakan di tahap berikutnya pada `docs/roadmap.md` dan dipotong dari jalur minimum Senior Project. Verifikasi struk memakai layanan pembaca milik tim (deteksi YOLOv8, OCR, parser aturan).
 
 ## Anggota
 

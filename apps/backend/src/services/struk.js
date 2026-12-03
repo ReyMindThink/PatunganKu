@@ -1,5 +1,5 @@
 // Layanan struk (api-contract 9.3): unggah dan verifikasi. Pabrik murni: penyimpanan blob,
-// pemverifikasi (Gemini), dan pembaca transaksi disuntik; fungsi menerima tx dari pembungkus
+// pemverifikasi (layanan pembaca struk), dan pembaca transaksi disuntik; fungsi menerima tx dari pembungkus
 // idempotensi. Panggilan ke layanan luar dilakukan SEBELUM penulisan apa pun di transaksi itu,
 // jadi tidak menahan kunci baris. Klaim baris transaksi mendahului penulisan ekstraksi karena
 // (transactionId, version) unik: yang kedua menunggu yang pertama commit lalu membaca versi terbaru.

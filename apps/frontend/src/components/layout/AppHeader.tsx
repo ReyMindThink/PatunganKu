@@ -12,6 +12,8 @@ export default function AppHeader({
   onProfile,
   onJoin,
   onNew,
+  unread = 0,
+  onNotifications,
 }: {
   name: string;
   groupCount: number;
@@ -19,6 +21,8 @@ export default function AppHeader({
   onProfile: () => void;
   onJoin: () => void;
   onNew: () => void;
+  unread?: number;
+  onNotifications?: () => void;
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
@@ -61,6 +65,17 @@ export default function AppHeader({
           </button>
         ) : (
           <div className="app-header__brand">{brand}</div>
+        )}
+        {onNotifications && (
+          <button
+            className="app-header__bell"
+            type="button"
+            aria-label={unread > 0 ? `Notifikasi, ${unread} belum dibaca` : "Notifikasi"}
+            onClick={onNotifications}
+          >
+            <span aria-hidden="true">🔔</span>
+            {unread > 0 && <b>{unread > 99 ? "99+" : unread}</b>}
+          </button>
         )}
         <button
           className="app-header__profile"

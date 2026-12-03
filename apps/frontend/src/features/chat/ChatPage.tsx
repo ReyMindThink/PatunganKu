@@ -250,16 +250,18 @@ export default function ChatPage({
                       <strong>{event.item.submittedBy}</strong> mengirim pelunasan sebesar{" "}
                       <ChatAmount value={event.item.amount} /> ke{" "}
                       <strong>{event.item.recipientName}</strong>
+                      {event.item.imageUrl && (
                       <ChatReceiptPreview
                         src={event.item.imageUrl}
                         alt={`Bukti pelunasan dari ${event.item.submittedBy}`}
                         onClick={() =>
                           setSelectedReceipt({
-                            src: event.item.imageUrl,
+                            src: event.item.imageUrl as string,
                             alt: `Bukti pelunasan dari ${event.item.submittedBy}`,
                           })
                         }
                       />
+                      )}
                     </div>
                     <ChatStatusReply tone={statusTone} status={status} />
                   </div>

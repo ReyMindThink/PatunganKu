@@ -4,7 +4,7 @@ export const RECEIPT_STATUS = { PENDING: "PENDING", VERIFIED: "VERIFIED", REJECT
 export const PAYMENT_STATUS = { PENDING: "PENDING", CONFIRMED: "CONFIRMED", REJECTED: "REJECTED" };
 export const PAGINASI = { LIMIT_BAWAAN: 20, LIMIT_MAKS: 100 };
 export const IDEMPOTENSI = { TTL_MS: 24 * 60 * 60 * 1000, PROSES_KADALUWARSA_MS: 5 * 60 * 1000 };
-export const AUDIT_ALASAN_WAJIB = ["REVISE", "TAKEDOWN", "OVERRIDE_LEAVE"];
+export const AUDIT_ALASAN_WAJIB = ["REVISE", "TAKEDOWN"];
 export const GRUP = {
   BATAS_ANGGOTA: 50,
   PANJANG_KODE: 6,
@@ -16,9 +16,8 @@ export const GRUP = {
 export const STRUK = {
   UKURAN_MAKS: 5 * 1024 * 1024,
   MIN_CONFIDENCE: 0.6,
-  GEMINI_TIMEOUT_MS: 25000,
   // Pembaca struk milik tim berjalan di CPU: 2,1 detik rata-rata dan 8,3 detik terlama pada 2 vCPU
-  // menurut catatan serah terima, jadi batasnya lebih longgar daripada Gemini.
+  // menurut catatan serah terima.
   PEMBACA_LOKAL_TIMEOUT_MS: 30000,
   TX_VERIFIKASI_TIMEOUT_MS: 45000,
   VERIFIKASI_BATAS: 10,

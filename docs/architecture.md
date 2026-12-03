@@ -221,7 +221,7 @@ Saldo pasangan (debitur D, kreditur C) adalah SUM(sign x amount) atas entri deng
 
 **AuditLog** (append-only)
 
-id, groupId, actorId (kosong untuk sistem), transactionId (opsional), entity, entityId, action (misalnya REVISE, TAKEDOWN, OVERRIDE_LEAVE, ROLE_CHANGE, FUND_MARK), oldValue (JSON), newValue (JSON), reason, createdAt. Alasan wajib untuk REVISE, TAKEDOWN, dan OVERRIDE_LEAVE (ditegakkan di service). Indeks (groupId, createdAt). Selisih hasil AI dan revisi admin untuk data akurasi dibaca dari tabel ReceiptExtraction versi, bukan dari tabel terpisah.
+id, groupId, actorId (kosong untuk sistem), transactionId (opsional), entity, entityId, action (misalnya REVISE, TAKEDOWN, ROLE_CHANGE, FUND_MARK), oldValue (JSON), newValue (JSON), reason, createdAt. Alasan wajib untuk REVISE dan TAKEDOWN (ditegakkan di service). Indeks (groupId, createdAt). Selisih hasil AI dan revisi admin untuk data akurasi dibaca dari tabel ReceiptExtraction versi, bukan dari tabel terpisah.
 
 ### 6.3 Struk dan klaim item
 
@@ -455,7 +455,7 @@ Bila semua penunjukan DECLINED, penalang boleh mengambil item itu sendiri.
 | Dari | Ke | Pemicu |
 |---|---|---|
 | (baru) | ACTIVE | Gabung lewat kode tanpa persetujuan, permintaan gabung disetujui admin, atau undangan diterima (K28, K29). |
-| ACTIVE | LEFT | Keluar sendiri. Hanya jika saldo nol, kecuali admin override dengan alasan tercatat. |
+| ACTIVE | LEFT | Keluar sendiri. Hanya jika saldo nol. |
 | ACTIVE | REMOVED | Dikeluarkan admin. Syarat saldo sama dengan LEFT. OWNER tidak dapat dikeluarkan. |
 | LEFT atau REMOVED | ACTIVE | Bergabung kembali. LEFT lewat kode. REMOVED hanya lewat permintaan yang disetujui admin atau undangan yang diterima, setelah jeda 24 jam (K30). Baris yang sama dipakai. |
 
@@ -473,10 +473,9 @@ Otorisasi ditegakkan di service, bukan di klien (prinsip 5). Setiap rute memerik
 | Melihat kode grup | ya | ya | bila tidak disembunyikan | Bergantung Group.codeHidden. |
 | Mengubah pengaturan grup (kode tersembunyi, persetujuan gabung, metode pembayaran grup) | ya | ya | tidak | |
 | Menyetujui atau menolak permintaan gabung, mengundang via email terdaftar | ya | ya | tidak | |
-| Mengeluarkan anggota | ya | hanya MEMBER | tidak | Syarat saldo nol atau override. K12. |
+| Mengeluarkan anggota | ya | hanya MEMBER | tidak | Syarat saldo nol. K12. |
 | Mengangkat atau menurunkan admin, memindahkan kepemilikan | ya | tidak | tidak | Keputusan 1. |
-| Keluar sendiri | setelah serah terima | ya | ya | Syarat saldo nol atau override. |
-| Override keluar atau dikeluarkan dengan saldo tidak nol | ya | ya | tidak | Alasan wajib, AuditLog OVERRIDE_LEAVE. OWNER tidak dapat dikeluarkan. |
+| Keluar sendiri | setelah serah terima | ya | ya | Syarat saldo nol. |
 | Membuat transaksi | ya | ya | ya | payerId diambil dari token, tidak bisa atas nama orang lain. |
 | Upload struk dan verifikasi AI | penalang | penalang | penalang | Hanya penalang transaksi itu. |
 | Memberi suara pada Approval | sesuai rule | sesuai rule | sesuai rule | ADMIN_ANY dan ADMIN_OTHER hanya admin. MAJORITY dan QUORUM_20 semua anggota aktif. Pengaju tidak boleh memilih miliknya. |
@@ -527,7 +526,7 @@ Batasan yang tetap berlaku:
 |---|---|
 | Mayoritas dapat membebani anggota yang menolak pada biaya tanpa struk (MAJORITY). | Dikendalikan lewat pop-up, audit, takedown admin, dan batas nominal Rp100.000.000. Batas khusus tanpa struk adalah keputusan produk yang ditunda. |
 | Admin tunggal dengan QUORUM_20 pada grup kecil lolos dengan sedikit suara (n = 5 butuh 1 suara). | Aturan ditetapkan produk. |
-| Gemini penentu tunggal verifikasi struk sampai model tahap 1 dari AI Engineer siap. Akurasi belum diukur resmi. | Angka akurasi menunggu set uji berlabel dari dataset. |
+| Verifikasi struk memakai layanan pembaca milik tim (YOLO + OCR + parser aturan). Akurasi belum diukur resmi: uji 4 foto nyata menunjukkan total benar 4 dari 4, nama toko benar 1 dari 4, dan waktu transaksi belum terbaca. | Angka akurasi menunggu set uji berlabel dari dataset. |
 | JWT 1 jam tanpa refresh token sampai Tahap 2. | Pemilihan item real-time bisa terputus saat token habis. |
 | Socket.IO satu instance. | Skala horizontal butuh adapter tambahan dan di luar cakupan. |
 | Koneksi database lokal memakai encrypt false. | Wajib encrypt true dan trustServerCertificate false saat pindah ke Azure SQL. |
@@ -543,7 +542,7 @@ Batasan yang tetap berlaku:
 | Rencana awal | Kondisi sekarang | Alasan |
 |---|---|---|
 | Login email dan No. HP | Email dan password saja | No. HP dibatalkan. |
-| Verifikasi struk dua tahap (model pemfilter lalu OCR) | Gemini merangkap kedua tahap sementara | Kontrak dengan AI Engineer belum disepakati. |
+| Verifikasi struk dua tahap (model pemfilter lalu OCR) | Dikerjakan satu layanan pembaca milik tim (deteksi YOLO, OCR, parser aturan) | Kontrak dengan AI Engineer belum disepakati. |
 | Real-time dibatalkan | Socket.IO dipakai untuk pemilihan item dan chat | Fitur pembeda produk. |
 | Cakupan fitur lebih kecil | Sekitar 20 modul dalam 6 tahap, tiap tahap punya definisi selesai sendiri | Cakupan diperluas. |
 | Saldo dari TransactionSplit yang bisa berubah | Ledger append-only (LedgerEntry) | Riwayat tidak boleh diubah (prinsip 1). |
@@ -627,7 +626,7 @@ Masalah: ItemClaim, ItemAssignment, dan ApprovalVote adalah tabel kerja yang ber
 Perbaikan:
 - Setiap aksi tulis oleh pengguna atau sistem menulis satu baris AuditLog dalam transaksi database yang sama dengan aksinya. Jika penulisan gagal, aksinya juga gagal.
 - actorId kosong berarti sistem (pelepasan hold otomatis, kedaluwarsa, finalisasi otomatis).
-- Alasan wajib hanya untuk aksi yang mengubah nilai atau membatalkan milik orang lain (REVISE, TAKEDOWN, OVERRIDE_LEAVE, pembatalan penunjukan oleh admin). Aksi rutin tidak memerlukan alasan.
+- Alasan wajib hanya untuk aksi yang mengubah nilai atau membatalkan milik orang lain (REVISE, TAKEDOWN, pembatalan penunjukan oleh admin). Aksi rutin tidak memerlukan alasan.
 - Pelaku entri dana disamarkan (7.5 butir 4). Riwayat dapat dibaca semua anggota ACTIVE. Mantan anggota hanya melihat baris yang terkait ledger miliknya.
 - Penegakan: satu fungsi bersama untuk menulis AuditLog dipanggil oleh service, dan tes integrasi memeriksa bahwa tiap endpoint tulis menghasilkan baris riwayat.
 
@@ -758,7 +757,7 @@ Perbaikan:
 
 Penghalang yang tidak dapat dilewati: pemilik kepemilikan (OWNER harus menyerahkan dulu) dan pemegang dana (K10).
 
-Penghalang yang dapat dilewati admin dengan alasan tercatat (OVERRIDE_LEAVE): saldo tidak nol pada pasangan mana pun. Override hanya lewat aksi dikeluarkan dengan overrideBalance. Keluar sendiri dengan saldo tidak nol tetap diblokir, dan anggota meminta admin. Hasil override adalah REMOVED, bukan LEFT.
+Saldo tidak nol pada pasangan mana pun menghalangi keluar sendiri maupun dikeluarkan admin, dan tidak ada jalur override: saldo harus dilunasi sampai nol lebih dulu.
 
 Diselesaikan sistem secara otomatis saat seseorang keluar atau dikeluarkan, semuanya tercatat dengan actorId kosong:
 - Transaksi DRAFT miliknya dihapus.

@@ -12,6 +12,8 @@ export default function Sidebar({
   onProfile,
   onJoin,
   onNew,
+  unread,
+  onNotifications,
 }: {
   name: string;
   groups: Group[];
@@ -21,6 +23,8 @@ export default function Sidebar({
   onProfile: () => void;
   onJoin: () => void;
   onNew: () => void;
+  unread?: number;
+  onNotifications?: () => void;
 }) {
   return (
     <aside className="desktop-sidebar">
@@ -31,6 +35,8 @@ export default function Sidebar({
         onProfile={onProfile}
         onJoin={onJoin}
         onNew={onNew}
+        unread={unread}
+        onNotifications={onNotifications}
       />
       <GroupList groups={groups} activeId={activeId} onSelect={onSelect} />
     </aside>

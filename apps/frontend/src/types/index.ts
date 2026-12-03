@@ -1,5 +1,5 @@
 export type AuthScreen = "start" | "register" | "login";
-export type Route = "auth" | "home" | "join" | "new" | "group" | "upload" | "review" | "history" | "transaction" | "payment" | "profile";
+export type Route = "auth" | "home" | "join" | "new" | "group" | "upload" | "review" | "history" | "transaction" | "payment" | "profile" | "notifications";
 export type PushDirection = "none" | "up" | "down" | "left" | "right";
 export type GroupTab = "anggota" | "transaksi" | "saldo" | "tugas";
 export type GroupRole = "OWNER" | "ADMIN" | "MEMBER";
@@ -24,6 +24,11 @@ export type Group = {
 
 export type Transaction = {
   id: number;
+  groupId?: number;
+  payerId?: number;
+  payerName?: string;
+  hasReceipt?: boolean;
+  createdAt?: string;
   name: string;
   detail: string;
   amount: number;
@@ -41,6 +46,7 @@ export type TransactionItem = {
 };
 
 export type TransactionSplit = {
+  userId?: number;
   memberName: string;
   amount: number;
 };
@@ -51,13 +57,16 @@ export type TransactionComplaint = {
   transactionId: number;
   description: string;
   submittedBy: string;
+  decisionNote?: string | null;
   status: "pending" | "accepted" | "rejected";
   resolvedBy?: string;
   resolvedByRole?: GroupRole;
 };
 
 export type ReceiptSubmission = {
-  id: number;
+  id: number; // id persetujuan (approval) di backend
+  transactionId?: number;
+  canVote?: boolean;
   groupId: number;
   name: string;
   amount: number;
@@ -75,13 +84,37 @@ export type PaymentDraft = {
   amount: number;
   recipientName: string;
   method: string;
+  receiverId?: number;
+  methodType?: "BANK" | "EWALLET" | "CASH";
+  methodId?: number;
+};
+
+// Hasil unggah dan verifikasi struk, dibawa ke layar periksa sebelum dikirim.
+export type ReceiptDraft = {
+  transactionId: number;
+  total: number | null;
+  merchant: string | null;
+  failed: boolean;
+  reasonText: string | null;
+  items: { quantity: string; name: string; price: number }[];
+};
+
+export type ReviewPayload = {
+  name: string;
+  amount: number;
+  mode: "EQUAL_ALL" | "CUSTOM";
+  participants?: { userId: number; amount: number }[];
+  items: { name: string; qty: number; subtotal: number }[];
 };
 
 export type PaymentSubmission = PaymentDraft & {
   id: number;
   groupId: number;
   submittedBy: string;
-  imageUrl: string;
+  senderId?: number;
+  receiverId?: number;
+  rejectReason?: string | null;
+  imageUrl: string | null;
   status: "pending" | "confirmed" | "rejected";
   resolvedBy?: string;
   resolvedByRole?: GroupRole;

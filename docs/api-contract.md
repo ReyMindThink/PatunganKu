@@ -83,7 +83,7 @@ Kode awal (daftar lengkap dan pemetaan dari kode lama menyusul):
 | payload-too-large | 413 | Berkas melebihi 5 MB. |
 | unsupported-media-type | 415 | Tipe berkas tidak diizinkan (diperiksa dari byte awal). |
 | rate-limited | 429 | Terlalu banyak permintaan. Disertai header Retry-After (Tahap 4). |
-| upstream-error | 502 | Layanan eksternal (Gemini) gagal. Status transaksi tidak berubah. |
+| upstream-error | 502 | Layanan pembaca struk gagal. Status transaksi tidak berubah. |
 | internal-error | 500 | Kesalahan server. |
 
 ### 2.4 Kode status
@@ -588,7 +588,7 @@ Query: entity, action, actorId, transactionId, from, to (ISO 8601), limit, curso
       "page": { "nextCursor": "abc123", "hasMore": true }
     }
 
-Daftar action awal (dilengkapi di bagian lain): CLAIM_SET, CLAIM_DONE, CLAIM_RELEASE, HOLD_EXPIRED, ASSIGNMENT_OFFER, ASSIGNMENT_ACCEPT, ASSIGNMENT_DECLINE, ASSIGNMENT_CANCEL, ITEMS_FINALIZE, REVISE, TAKEDOWN, OVERRIDE_LEAVE, ROLE_CHANGE, FUND_MARK. Klien mengabaikan action yang tidak dikenal.
+Daftar action awal (dilengkapi di bagian lain): CLAIM_SET, CLAIM_DONE, CLAIM_RELEASE, HOLD_EXPIRED, ASSIGNMENT_OFFER, ASSIGNMENT_ACCEPT, ASSIGNMENT_DECLINE, ASSIGNMENT_CANCEL, ITEMS_FINALIZE, REVISE, TAKEDOWN, ROLE_CHANGE, FUND_MARK. Klien mengabaikan action yang tidak dikenal.
 
 Nilai oldValue, newValue, dan reason adalah data tak tepercaya dan dirender sebagai teks biasa (2.2).
 
@@ -1156,7 +1156,7 @@ Aturan:
 | Endpoint | Fungsi |
 |---|---|
 | POST /api/groups/:groupId/leave | Keluar sendiri. 204. |
-| POST /api/groups/:groupId/members/:userId/remove | Admin atau OWNER. Body { reason, overrideBalance }. 204. |
+| POST /api/groups/:groupId/members/:userId/remove | Admin atau OWNER. Body { reason } (opsional). 204. |
 
 Penghalang menghasilkan 409 dengan kode leave-blocked dan field blockers:
 
@@ -1176,12 +1176,12 @@ Penghalang menghasilkan 409 dengan kode leave-blocked dan field blockers:
 |---|---|
 | OWNER | Tidak. Serah terima dulu. |
 | FUND_HOLDER | Tidak. Serahkan dana kepada calon yang menerima, atau tutup dana (architecture.md K10 dan K36). Setelah dana ditutup, pemegang terakhir tetap diblokir selama Dana masih punya saldo tidak nol. |
-| BALANCE (saldo tidak nol pada pasangan mana pun) | Hanya admin lewat remove dengan overrideBalance true dan reason wajib. Hasilnya REMOVED dan riwayat OVERRIDE_LEAVE. |
+| BALANCE (saldo tidak nol pada pasangan mana pun) | Tidak. Berlaku untuk keluar sendiri maupun dikeluarkan admin. Lunasi sampai saldo nol dulu. |
 
 Aturan:
-- Keluar sendiri dengan saldo tidak nol selalu diblokir. Anggota meminta admin untuk mengeluarkannya.
+- Keluar sendiri dan dikeluarkan admin sama-sama hanya bisa saat saldo nol di semua pasangan. Tidak ada jalur override.
 - Remove: pemanggil harus admin atau OWNER, selain itu 403 forbidden. Sasaran OWNER: 403 forbidden. Sasaran diri sendiri: 400 validation-failed (gunakan leave). Sasaran ADMIN: 409 invalid-state dengan detail turunkan dulu (K12 dan K31, berlaku juga bagi OWNER).
-- reason wajib bila overrideBalance true, selain itu opsional. Alasan hanya masuk riwayat dan tidak dikirim ke orang yang dikeluarkan.
+- reason opsional. Alasan hanya masuk riwayat dan tidak dikirim ke orang yang dikeluarkan.
 - Hasilnya membership LEFT (leave) atau REMOVED (remove). Ledger tidak berubah.
 - Yang diselesaikan sistem otomatis (DRAFT dihapus, PENDING_APPROVAL ditarik, ITEMIZED CLAIMING difinalisasi, HOLDING dilepas, penunjukan dibatalkan, consent PENDING menjadi REJECTED) tercantum di architecture.md K31, masing-masing dengan baris riwayat actor null.
 - Orang yang dikeluarkan menerima MEMBERSHIP_CHANGED (change REMOVED) tanpa alasan. Server mencabut koneksi socket-nya dari room grup (3.2).

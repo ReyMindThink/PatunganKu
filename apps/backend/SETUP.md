@@ -68,9 +68,7 @@ Variabel di bawah punya nilai bawaan untuk pengembangan lokal. Server memeriksa 
 | `APP_BASE_URL` | kosong | Alamat frontend untuk tautan di email (wajib di production, https) |
 | `SMTP_URL` | kosong | SMTP untuk pengiriman email, mis. `smtp://localhost:1025` (Mailpit). Kosong: email hanya menumpuk di EmailOutbox |
 | `EMAIL_FROM` | `PatunganKu <no-reply@patunganku.local>` | Pengirim email |
-| `GEMINI_API_KEY` | kosong | Hanya untuk verifikasi struk (lihat bagian Verifikasi struk di bawah) |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Model Gemini untuk verifikasi struk |
-| `STRUK_READER_URL` | kosong | Alamat layanan pembaca struk milik tim. Diisi: verifikasi memakai layanan itu, bukan Gemini |
+| `STRUK_READER_URL` | kosong | Alamat layanan pembaca struk milik tim (`ai/layanan.py`), mis. `http://127.0.0.1:8000`. Wajib untuk verifikasi struk |
 | `AZURE_STORAGE_CONNECTION_STRING` | nilai Azurite di `.env.example` | Penyimpanan struk dan bukti pelunasan |
 | `PAYMENT_ENC_KEY` | kosong | Kunci AES-256 untuk nomor rekening: base64 dari 32 byte. Bila kosong, endpoint metode pembayaran menjawab 500 |
 | `TRUST_PROXY` | `0` | Jumlah proxy tepercaya di depan aplikasi (0 sampai 5), isi 1 di belakang Caddy |
@@ -241,13 +239,20 @@ cd infra
 docker compose up -d --force-recreate azurite
 ```
 
-## Verifikasi struk (Gemini)
+## Verifikasi struk
 
-Fitur verifikasi struk memakai Gemini API. Setiap anggota tim memakai API key sendiri:
+Verifikasi struk dikerjakan layanan pembaca milik tim (YOLO + OCR + parser aturan, folder `ai/`). Jalankan dulu layanannya, lalu isi alamatnya di `apps/backend/.env`:
 
-1. Buat key di aistudio.google.com (menu API keys).
-2. Isi `GEMINI_API_KEY` di `apps/backend/.env`. **Jangan** menempel key ke chat, commit, atau koleksi Postman.
-3. `GEMINI_MODEL` sudah terisi di `.env.example`. Google bisa menutup model lama sewaktu-waktu (error `404 ... no longer available`). Kalau itu terjadi, ganti nilainya dengan model yang disarankan di pesan errornya.
+```
+cd ai
+pip install -r requirements.txt
+STRUK_MODEL=/path/absolut/struk_v4_best.pt uvicorn layanan:app --host 127.0.0.1 --port 8000 --workers 1
+```
 
-**`Gemini HTTP 429` atau endpoint verify membalas `502`**
-Kuota free tier habis atau model sedang sibuk. Status struk tidak berubah, jadi cukup ulangi beberapa saat lagi. Penyebab pastinya tercetak di terminal server dengan awalan `Verifikasi struk gagal:`.
+Di `.env`: `STRUK_READER_URL=http://127.0.0.1:8000`, lalu restart `npm run dev` (nodemon tidak memuat ulang `.env`).
+
+**Endpoint verify membalas `502`**
+Layanan pembaca tidak berjalan, belum selesai memuat model, atau melewati batas waktu. Status struk tidak berubah, jadi cukup ulangi setelah layanan siap. Penyebab pastinya tercetak di terminal server dengan awalan `Pembaca struk:`.
+
+**Endpoint verify membalas `500`**
+`STRUK_READER_URL` belum diisi.

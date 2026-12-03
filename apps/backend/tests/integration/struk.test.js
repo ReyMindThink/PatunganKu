@@ -1,6 +1,6 @@
 // Struk di SQL Server nyata (T1.7b): unggah, verifikasi, duplikat, idempotensi, dan alur utama utuh
-// (buat, unggah, verifikasi, submit, ACTIVE). Penyimpanan blob dan Gemini PALSU (CI tidak punya
-// Azurite maupun kunci Gemini); yang diuji adalah router, layanan, ledger, dan database asli.
+// (buat, unggah, verifikasi, submit, ACTIVE). Penyimpanan blob dan pembaca struk PALSU (CI tidak punya
+// Azurite maupun layanan pembaca); yang diuji adalah router, layanan, ledger, dan database asli.
 // Tabel tambah-saja (AuditLog, LedgerEntry, ReceiptExtraction) tidak di-UPDATE atau DELETE.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -32,7 +32,7 @@ describe("struk di SQL Server", () => {
   let server;
   const blob = new Map();
   let skenario = {};
-  let panggilanGemini = 0;
+  let panggilanPembaca = 0;
   const penyimpanan = {
     simpan: async (buffer) => { const nama = randomUUID() + ".bin"; blob.set(nama, buffer); return nama; },
     baca: async (nama) => { if (blob.has(nama) === false) throw new Error("blob tidak ada"); return blob.get(nama); },
@@ -47,7 +47,7 @@ describe("struk di SQL Server", () => {
     hapus: async (nama) => { blob.delete(nama); },
   };
   const pemverif = async () => {
-    panggilanGemini++;
+    panggilanPembaca++;
     if (skenario instanceof Error) throw skenario;
     return { ...HASIL_BAIK, ...skenario };
   };
@@ -271,7 +271,7 @@ describe("struk di SQL Server", () => {
     assert.equal((await verifikasi(r, t2.id)).body.data.decision.status, "VERIFIED");
   });
 
-  it("Gemini gagal: 502 upstream-error tanpa mengubah status atau menulis ekstraksi; percobaan ulang berhasil dengan versi 1", async () => {
+  it("Pembaca struk gagal: 502 upstream-error tanpa mengubah status atau menulis ekstraksi; percobaan ulang berhasil dengan versi 1", async () => {
     const r = await buatRuang(2);
     const { t } = await siapUnggah(r);
     skenario = new HttpError(502, "upstream-error", "Layanan verifikasi struk tidak merespons tepat waktu.");
@@ -337,18 +337,18 @@ describe("struk di SQL Server", () => {
     assert.deepEqual((await ekstraksi(t.id)).map((e) => e.version), [1, 2]);
   });
 
-  it("replay verifikasi dengan kunci sama tidak memanggil Gemini lagi dan tidak menambah ekstraksi", async () => {
+  it("replay verifikasi dengan kunci sama tidak memanggil pembaca struk lagi dan tidak menambah ekstraksi", async () => {
     skenario = {};
     const r = await buatRuang(2);
     const { t } = await siapUnggah(r);
     const kunci = randomUUID();
-    const sebelum = panggilanGemini;
+    const sebelum = panggilanPembaca;
     const pertama = await verifikasi(r, t.id, { kunci });
     assert.equal(pertama.status, 200);
     const ulang = await verifikasi(r, t.id, { kunci });
     assert.equal(ulang.status, 200);
     assert.equal(ulang.res.headers.get("idempotent-replay"), "true");
-    assert.equal(panggilanGemini - sebelum, 1);
+    assert.equal(panggilanPembaca - sebelum, 1);
     assert.equal((await ekstraksi(t.id)).length, 1);
   });
 

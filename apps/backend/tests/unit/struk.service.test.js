@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buatLayananStruk } from "../../src/services/struk.js";
 import { fingerprintStruk, sha256Hex } from "../../src/utils/sidikStruk.js";
 
-// tx, penyimpanan, dan pemverifikasi palsu di memori. BUKAN bukti SQL Server, Azure, atau Gemini.
+// tx, penyimpanan, dan pemverifikasi palsu di memori. BUKAN bukti SQL Server, Azure, atau layanan pembaca.
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("isi-gambar-uji")]);
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("png-uji")]);
 const penalang = { userId: 1, groupId: 7, role: "OWNER" };
@@ -134,7 +134,7 @@ describe("struk: verifikasi", () => {
     return d;
   };
 
-  it("penjaga: bukan penalang 404 atau 403; bukan DRAFT 409; struk belum diunggah 409; tanpa memanggil Gemini", async () => {
+  it("penjaga: bukan penalang 404 atau 403; bukan DRAFT 409; struk belum diunggah 409; tanpa memanggil pembaca struk", async () => {
     let d = siapDiverifikasi();
     await assert.rejects(() => d.layanan.verifikasi(d.tx, anggota, 5), galat(404, "not-found"));
     d = siapDiverifikasi({ status: "ACTIVE" });
@@ -145,20 +145,20 @@ describe("struk: verifikasi", () => {
     assert.equal(ambil(d, "pemverif").length, 0);
   });
 
-  it("penyimpanan gagal atau blob rusak 502 upstream-error; galat Gemini diteruskan; status tidak berubah", async () => {
+  it("penyimpanan gagal atau blob rusak 502 upstream-error; galat pembaca diteruskan; status tidak berubah", async () => {
     let d = siapDiverifikasi({}, { gagalBaca: true });
     await assert.rejects(() => d.layanan.verifikasi(d.tx, penalang, 5), galat(502, "upstream-error"));
     d = siapDiverifikasi();
     d.s.blob.set("blob-9.bin", Buffer.from("bukan gambar"));
     await assert.rejects(() => d.layanan.verifikasi(d.tx, penalang, 5), galat(502, "upstream-error"));
-    d = siapDiverifikasi({}, { hasil: new (await import("../../src/utils/httpError.js")).HttpError(502, "upstream-error", "Gemini tidak merespons.") });
+    d = siapDiverifikasi({}, { hasil: new (await import("../../src/utils/httpError.js")).HttpError(502, "upstream-error", "Pembaca struk tidak merespons.") });
     await assert.rejects(() => d.layanan.verifikasi(d.tx, penalang, 5), galat(502, "upstream-error"));
     assert.equal(d.s.transaksi[5].receiptStatus, "PENDING");
     assert.equal(d.s.ekstraksi.length, 0);
     assert.equal(ambil(d, "transaction.updateMany").length, 0);
   });
 
-  it("struk cocok: VERIFIED; Gemini dipanggil dengan isi dan tipe blob, sebelum klaim dan penulisan ekstraksi; hasil lengkap", async () => {
+  it("struk cocok: VERIFIED; pembaca struk dipanggil dengan isi dan tipe blob, sebelum klaim dan penulisan ekstraksi; hasil lengkap", async () => {
     const d = siapDiverifikasi();
     const hasil = await d.layanan.verifikasi(d.tx, penalang, 5);
     assert.deepEqual(ambil(d, "pemverif")[0].arg, { panjang: JPEG.length, tipe: "image/jpeg" });

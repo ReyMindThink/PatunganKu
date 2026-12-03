@@ -1,6 +1,6 @@
 // Klien layanan pembaca struk milik tim (YOLO + OCR + parser aturan) lewat HTTP. Pabrik murni:
-// alamat, fetch, dan batas waktu disuntik, jadi dapat dites tanpa jaringan. Antarmukanya sengaja
-// sama dengan pemverifGemini supaya layanan struk tidak perlu tahu pembaca mana yang dipasang.
+// alamat, fetch, dan batas waktu disuntik, jadi dapat dites tanpa jaringan. Antarmukanya
+// berupa fungsi verifikasi(buffer, mimeType) yang disuntikkan ke layanan struk.
 //
 // Dua perbedaan kontrak yang diselesaikan di sini:
 // 1. Modul tim memutuskan struk atau bukan dengan aturan (is_struk), bukan peluang, dan tidak
