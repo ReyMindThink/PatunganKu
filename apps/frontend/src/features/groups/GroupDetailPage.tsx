@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import Avatar, { groupTone } from "@/components/ui/Avatar";
 import Icon from "@/components/ui/Icon";
 import { Page, PageHeader } from "@/components/layout";
-import { getBalances, getDebts, getGroup, getTasks, listMembers } from "@/api/groups";
+import { ApiError } from "@/api/client";
+import {
+  getBalances,
+  getDebts,
+  getGroup,
+  getTasks,
+  listMembers,
+  renameGroup,
+  setMemberRole,
+} from "@/api/groups";
 import type {
   GroupBalances,
   GroupDebts,
@@ -102,6 +111,43 @@ export default function GroupDetail({
   const [balances, setBalances] = useState<GroupBalances | null>(null);
   const [debts, setDebts] = useState<GroupDebts | null>(null);
   const [moneyFailed, setMoneyFailed] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setActionError(null);
+  }, [group.id]);
+
+  async function saveName() {
+    const next = draftName.trim();
+    if (!next || next === group.name) {
+      setDraftName(group.name);
+      setIsRenaming(false);
+      return;
+    }
+    setActionError(null);
+    try {
+      await renameGroup(group.id, next);
+      onRename(next);
+      setIsRenaming(false);
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : "Gagal mengubah nama grup.");
+    }
+  }
+
+  async function changeRole(userId: number, role: "ADMIN" | "MEMBER") {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await setMemberRole(group.id, userId, role);
+      setMembers(await listMembers(group.id));
+      onUpdateMemberRole(String(userId), role); // sinkron state induk (memberList lokal kosong, tanpa efek)
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : "Gagal mengubah peran anggota.");
+    } finally {
+      setBusy(false);
+    }
+  }
   // baris milik sendiri: owes tidak null (anggota lain null, aturan utang privat)
   const orderedBalances = [...(balances?.members ?? [])].sort(
     (a, b) => Number(b.owes !== null) - Number(a.owes !== null),
@@ -271,8 +317,7 @@ export default function GroupDetail({
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
-                    onRename(draftName.trim() || group.name);
-                    setIsRenaming(false);
+                    void saveName();
                   }}
                 >
                   <input
@@ -327,6 +372,8 @@ export default function GroupDetail({
             ))}
           </section>
 
+          {actionError && <small role="alert">{actionError}</small>}
+
           <nav className="detail-tabs">
             <button className={tab === "anggota" ? "active" : ""} onClick={() => setTab("anggota")}>
               Anggota
@@ -360,13 +407,13 @@ export default function GroupDetail({
                       <strong>{member.user.name}</strong>
                       <small>{roleLabels[member.role]}</small>
                     </span>
-                    {false && group.role === "OWNER" && member.role !== "OWNER" && (
+                    {group.role === "OWNER" && member.role !== "OWNER" && (
                       <button
                         className="member-role-action"
+                        disabled={busy}
                         type="button"
                         onClick={() =>
-                          onUpdateMemberRole(
-                            String(member.user.id),
+                          void changeRole(member.user.id,
                             member.role === "ADMIN" ? "MEMBER" : "ADMIN",
                           )
                         }

@@ -41,3 +41,8 @@ export const listMembers = (id: number) => api.get<GroupMemberRow[]>(`/groups/${
 export const getTasks = (id: number) => api.get<GroupTasks>(`/groups/${id}/tasks`);
 export const getBalances = (id: number) => api.get<GroupBalances>(`/groups/${id}/balances`);
 export const getDebts = (id: number) => api.get<GroupDebts>(`/groups/${id}/debts`);
+
+export const renameGroup = (id: number, name: string) =>
+  api.patch<unknown>(`/groups/${id}`, { name });
+export const setMemberRole = (id: number, userId: number, role: "ADMIN" | "MEMBER") =>
+  api.put<unknown>(`/groups/${id}/members/${userId}/role`, { role });
