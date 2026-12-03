@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import Avatar, { groupTone } from "@/components/ui/Avatar";
 import Icon from "@/components/ui/Icon";
 import { Page, PageHeader } from "@/components/layout";
-import { getGroup, listMembers } from "@/api/groups";
+import { getGroup, getTasks, listMembers } from "@/api/groups";
 import { currentUser, paymentRecipients } from "@/data/mockData";
-import type { GroupDetail as GroupDetailData, GroupMemberRow } from "@/types/api";
+import type { GroupDetail as GroupDetailData, GroupMemberRow, GroupTasks } from "@/types/api";
 import type {
   Group,
   GroupTab,
@@ -27,6 +27,9 @@ function initials(name: string) {
     .map((word) => word[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+// Kartu tugas karangan dimatikan; disambungkan ke backend di langkah transaksi, pelunasan, dan komplain.
+const MOCK_TASK_CARDS: boolean = false;
 
 type TaskFilter = "all" | "approval" | "complaint" | "payment";
 
@@ -91,6 +94,35 @@ export default function GroupDetail({
   const [members, setMembers] = useState<GroupMemberRow[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const inviteCode = detail && !detail.codeHidden ? detail.code : null;
+  const [tasks, setTasks] = useState<GroupTasks | null>(null);
+  const [tasksFailed, setTasksFailed] = useState(false);
+  const realPendingTasks = tasks
+    ? tasks.approvalsToVote +
+      tasks.transactionsAwaitingAdmin +
+      tasks.complaintsOpen +
+      tasks.incomingPayments.pending
+    : 0;
+
+  useEffect(() => {
+    setTasks(null);
+    setTasksFailed(false);
+  }, [group.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getTasks(group.id)
+      .then((data) => {
+        if (cancelled) return;
+        setTasks(data);
+        setTasksFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setTasksFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [group.id, tab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,19 +163,19 @@ export default function GroupDetail({
   );
   const showReceiptSubmissionTask =
     canManage &&
-    pendingReceiptSubmissions.length > 0 &&
+    MOCK_TASK_CARDS && pendingReceiptSubmissions.length > 0 &&
     (taskFilter === "all" || taskFilter === "approval");
   const showComplaintTasks =
     canManage &&
-    pendingComplaints.length > 0 &&
+    MOCK_TASK_CARDS && pendingComplaints.length > 0 &&
     (taskFilter === "all" || taskFilter === "complaint");
   const showApprovalTask =
     canManage &&
     !approvalResolved &&
-    otherPendingTasks > 0 &&
+    MOCK_TASK_CARDS && otherPendingTasks > 0 &&
     (taskFilter === "all" || taskFilter === "approval");
   const showPaymentTasks =
-    pendingPaymentSubmissions.length > 0 &&
+    MOCK_TASK_CARDS && pendingPaymentSubmissions.length > 0 &&
     (taskFilter === "all" || taskFilter === "payment");
   const hasVisibleTasks =
     showReceiptSubmissionTask ||
@@ -273,7 +305,7 @@ export default function GroupDetail({
               Saldo
             </button>
             <button className={tab === "tugas" ? "active" : ""} onClick={() => setTab("tugas")}>
-              Tugas {pendingTasks > 0 && <b>{pendingTasks}</b>}
+              Tugas {realPendingTasks > 0 && <b>{realPendingTasks}</b>}
             </button>
           </nav>
 
@@ -407,7 +439,27 @@ export default function GroupDetail({
           {tab === "tugas" && (
             <section className="content-panel">
               <h2>Perlu tindakan</h2>
-              <nav className="task-filters" aria-label="Filter tugas">
+              {tasks === null && !tasksFailed && <small>Memuat tugas...</small>}
+              {tasksFailed && <small>Gagal memuat tugas. Coba buka ulang tab ini.</small>}
+              {tasks &&
+                [
+                  { key: "approval", label: "Persetujuan tagihan", text: tasks.approvalsToVote + " menunggu suaramu", show: tasks.approvalsToVote > 0 },
+                  { key: "admin", label: "Menunggu admin", text: tasks.transactionsAwaitingAdmin + " tagihan menunggu keputusan admin", show: tasks.isAdmin && tasks.transactionsAwaitingAdmin > 0 },
+                  { key: "complaint", label: "Komplain", text: tasks.complaintsOpen + " komplain terbuka", show: tasks.complaintsOpen > 0 },
+                  { key: "payment", label: "Pelunasan masuk", text: tasks.incomingPayments.pending + " menunggu konfirmasi · " + formatRupiah(tasks.incomingPayments.total), show: tasks.incomingPayments.pending > 0 },
+                ]
+                  .filter((row) => row.show)
+                  .map((row) => (
+                    <article className="task-card" key={row.key}>
+                      <div className="task-summary">
+                        <span>
+                          <span className="status-pill">{row.label}</span>
+                          <strong>{row.text}</strong>
+                        </span>
+                      </div>
+                    </article>
+                  ))}
+              <nav className="task-filters" aria-label="Filter tugas" style={{ display: "none" }}>
                 {taskFilters.map((filter) => (
                   <button
                     className={taskFilter === filter.id ? "active" : ""}
@@ -420,7 +472,7 @@ export default function GroupDetail({
                   </button>
                 ))}
               </nav>
-              {!hasVisibleTasks && (
+              {!hasVisibleTasks && tasks !== null && realPendingTasks === 0 && (
                 <div className="empty-state">
                   <strong>
                     {pendingTasks === 0 ? "Semua tugas selesai" : "Tidak ada tugas pada filter ini"}
