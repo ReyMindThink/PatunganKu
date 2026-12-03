@@ -4,8 +4,10 @@ Status dokumen: DRAF. Yang berlabel [T] terbukti (dengan bukti); [D] dugaan yang
 [?] belum diketahui. Perintah `az` di bagian 5 BELUM PERNAH dijalankan: tiap langkah diberi
 tanda terbukti hanya setelah dijalankan di Azure sungguhan.
 
-Lingkup: backend v2 di satu VM Linux (Docker), database Azure SQL, struk dan bukti di Azure
-Blob Storage. Frontend belum punya panggilan API ke backend, jadi belum dihosting [?].
+Lingkup: satu VM Linux (Docker) berisi tiga kontainer: Caddy (HTTPS, menyajikan web hasil build
+frontend dan meneruskan /api), backend, dan layanan AI pembaca struk (port 8000, hanya terjangkau
+dari backend). Database di Azure SQL, struk dan bukti di Azure Blob Storage. Frontend dan API
+memakai satu alamat HTTPS, jadi tidak ada urusan CORS antar-domain.
 
 ## 1. Arsitektur
 
@@ -20,7 +22,9 @@ Blob Storage. Frontend belum punya panggilan API ke backend, jadi belum dihostin
  |        |                                                                               |
  |  VNet vnet-patunganku 10.20.0.0/16                                                     |
  |   +- snet-app 10.20.1.0/27  ---- VM Ubuntu 24.04 (Docker)                              |
- |   |      Caddy :80/:443  --->  backend :4000 (tidak dibuka ke luar)                    |
+ |   |      Caddy :80/:443  --->  web statis, dan /api ke backend :4000
+ |   |                                         backend ---> ai :8000 (pembaca struk)
+ |   |      (4000 dan 8000 tidak dibuka ke luar)                    |
  |   +- snet-data 10.20.1.32/28  (dicadangkan, kosong)                                    |
  |                                                                                        |
  |  Azure SQL Database  <-- firewall: hanya snet-app (service endpoint Microsoft.Sql)     |
@@ -163,11 +167,12 @@ Di VM (SSH sebagai azureuser):
 ```bash
 curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker azureuser
 git clone https://github.com/ReyMindThink/PatunganKu.git && cd PatunganKu
-git checkout 545518        # atau main setelah v2 digabung
 cp apps/backend/production.env.example apps/backend/.env && chmod 600 apps/backend/.env
 nano apps/backend/.env     # isi semua GANTI_*; NODE_ENV=production
+# STRUK_READER_URL di .env tidak dipakai di Docker: compose menimpanya menjadi http://ai:8000.
+# CORS_ORIGIN dan APP_BASE_URL diisi https://<LABEL_UNIK>.<region>.cloudapp.azure.com
 echo "SITE_ADDRESS=<LABEL_UNIK>.<region>.cloudapp.azure.com" > infra/.env
-docker compose -f infra/docker-compose.prod.yml up -d --build
+docker compose -f infra/docker-compose.prod.yml up -d --build   # build pertama lama (torch dan frontend)
 docker compose -f infra/docker-compose.prod.yml run --rm backend npx prisma migrate deploy
 ```
 
@@ -185,7 +190,9 @@ lalu `docker compose -f infra/docker-compose.prod.yml up -d` agar backend memuat
 | 4 | Backend tidak terbuka | `curl -m 5 http://<domain>:4000/api/health` | gagal (batas waktu) |
 | 5 | SQL tidak terbuka dari internet | `nc -zv -w 5 <server>.database.windows.net 1433` dari jaringan lain | ditolak firewall SQL saat login |
 | 6 | SSH hanya dari IP admin | SSH dari jaringan lain | batas waktu |
-| 7 | Alur API | koleksi Newman (T1.11) | semua assertion lulus |
+| 7 | Web terbuka | buka `https://<domain>/` di browser | halaman login tampil |
+| 8 | Layanan AI tidak terbuka | `curl -m 5 http://<domain>:8000/sehat` | gagal (batas waktu) |
+| 9 | Alur API | koleksi Newman (T1.11) | semua assertion lulus |
 
 Tangkapan layar portal (NSG, VNet, firewall SQL) dan keluaran perintah di atas menjadi lampiran
 laporan jaringan dan awan.
@@ -205,12 +212,13 @@ laporan jaringan dan awan.
 | Rubrik | Yang disiapkan | Status |
 |---|---|---|
 | Jaringan komputer (20%) | Rencana alamat CIDR/VLSM, NSG, firewall SQL dan storage, reverse proxy HTTPS, trust proxy, CORS | Desain tertulis; bukti Azure menunggu deploy |
-| Komputasi awan (20%) | VM (IaaS), Azure SQL (PaaS), Blob Storage, kontainer Docker | Lokal terbukti; Azure menunggu deploy dan akun teman |
+| Komputasi awan (20%) | VM (IaaS), Azure SQL (PaaS), Blob Storage, kontainer Docker | Lokal terbukti; Azure menunggu deploy |
 | Dokumentasi (20%) | Dokumen ini, SETUP.md, riwayat Git, issue per modul | Berjalan |
 
 ## 9. Belum diketahui atau belum diputuskan
 
-- Region, ukuran VM, dan apakah tawaran gratis Azure SQL tersedia di subscription teman [?].
+- Region, ukuran VM, dan apakah tawaran gratis Azure SQL tersedia di subscription yang dipakai [?]. Layanan AI memakai sekitar 0,5 GiB RAM, jadi Standard_B2s (4 GiB) cukup [D].
+- Apakah subscription pribadi memenuhi syarat IaaS mata kuliah: tanyakan ke asprak [?].
 - Nama domain (label DNS bawaan Azure sudah cukup untuk sertifikat Let's Encrypt) [?].
-- Hosting frontend (Caddy dapat menyajikan hasil build statis bila frontend siap) [?].
+- Hosting frontend: diputuskan disajikan Caddy dari VM yang sama (infra/Dockerfile.web), dengan VITE_API_URL kosong supaya memanggil /api di alamat yang sama [D, belum dibangun di VM].
 - Tenggat deploy dan apakah APK atau PWA diwajibkan: belum ada jawaban asisten [?].
