@@ -79,7 +79,7 @@ export type ReceiptItems = {
 export type UserRef = { id: number; name: string };
 
 export type GroupDebts = {
-  members: unknown[]; // bentuknya kita pastikan di langkah saldo
+  members: BalanceRow[];
   myDebts: { to: UserRef; amount: number }[];
   myReceivables: { from: UserRef; amount: number }[];
   myBalance: number;
@@ -122,3 +122,23 @@ export type JoinResult = {
   group: { id: number; name: string };
   requestId: number | null;
 };
+
+// --- detail grup (diamati dari respons asli, 3 Des 2026) ---
+export type GroupDetail = GroupCreated; // GET /groups/:id bentuknya sama
+
+export type GroupMemberRow = {
+  user: UserRef;
+  role: GroupRole;
+  joinedAt: string;
+};
+
+// owes dan owed bernilai null untuk anggota lain (utang privat).
+// null artinya tidak boleh tahu, bukan 0.
+export type BalanceRow = {
+  party: { kind: string; id: number; name: string; membership: string };
+  owes: number | null;
+  owed: number | null;
+  balance: number;
+};
+
+export type GroupBalances = { members: BalanceRow[] };

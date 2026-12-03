@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import Avatar, { groupTone } from "@/components/ui/Avatar";
 import Icon from "@/components/ui/Icon";
 import { Page, PageHeader } from "@/components/layout";
+import { getGroup, listMembers } from "@/api/groups";
 import { currentUser, paymentRecipients } from "@/data/mockData";
+import type { GroupDetail as GroupDetailData, GroupMemberRow } from "@/types/api";
 import type {
   Group,
   GroupTab,
@@ -16,6 +18,15 @@ import type {
 import formatRupiah from "@/utils/formatCurrency";
 import { roleLabels } from "@/utils/labels";
 import "./GroupDetailPage.css";
+
+function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 type TaskFilter = "all" | "approval" | "complaint" | "payment";
 
@@ -76,6 +87,30 @@ export default function GroupDetail({
   const [approvalResolved, setApprovalResolved] = useState(false);
   const [taskPhoto, setTaskPhoto] = useState<{ src: string; alt: string } | null>(null);
   const monthTabsRef = useRef<HTMLDivElement>(null);
+  const [detail, setDetail] = useState<GroupDetailData | null>(null);
+  const [members, setMembers] = useState<GroupMemberRow[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const inviteCode = detail && !detail.codeHidden ? detail.code : null;
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadState("loading");
+    setDetail(null);
+    setMembers([]);
+    Promise.all([getGroup(group.id), listMembers(group.id)])
+      .then(([groupData, memberRows]) => {
+        if (cancelled) return;
+        setDetail(groupData);
+        setMembers(memberRows);
+        setLoadState("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setLoadState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [group.id]);
 
   const visibleTransactions = transactions.filter((transaction) => transaction.month === activeMonth);
   const pendingReceiptSubmissions = receiptSubmissions.filter(
@@ -155,7 +190,7 @@ export default function GroupDetail({
     <Page>
       <PageHeader
         title={group.name}
-        subtitle={`${group.memberList.length} anggota · ${roleLabels[group.role]}`}
+        subtitle={`${members.length > 0 ? `${members.length} anggota` : group.members} · ${roleLabels[group.role]}`}
         backLabel="Kembali ke linimasa"
         onBack={() => navigate("history", "right")}
       />
@@ -200,13 +235,14 @@ export default function GroupDetail({
             </div>
             <button
               className="code-chip"
+              style={inviteCode ? undefined : { display: "none" }}
               onClick={() => {
-                navigator.clipboard?.writeText("783243");
+                navigator.clipboard?.writeText(inviteCode ?? "");
                 setCopiedCode(true);
               }}
             >
               <Icon name={copiedCode ? "check" : "copy"} size={14} />
-              <span className="amount-mono">783243</span>
+              <span className="amount-mono">{inviteCode}</span>
               <small>{copiedCode ? "Tersalin" : "Salin kode"}</small>
             </button>
           </section>
@@ -245,24 +281,27 @@ export default function GroupDetail({
             <section className="member-list-panel">
               <div className="member-list-heading">
                 <h2>Anggota grup</h2>
-                <small>{group.memberList.length} anggota</small>
+                <small>{members.length} anggota</small>
               </div>
+              {loadState === "loading" && <small>Memuat anggota...</small>}
+              {loadState === "error" && <small>Gagal memuat anggota. Coba buka ulang grup ini.</small>}
               <div className="member-list">
-                {group.memberList.map((member, index) => (
-                  <div className="member-list-row" key={member.id}>
+                {members.map((member, index) => (
+                  <div className="member-list-row" key={member.user.id}>
                     <Avatar size="sm" tone={groupTone(group.id + index)}>
-                      {member.code}
+                      {initials(member.user.name)}
                     </Avatar>
                     <span className="member-list-info">
-                      <strong>{member.name}</strong>
+                      <strong>{member.user.name}</strong>
+                      <small>{roleLabels[member.role]}</small>
                     </span>
-                    {group.role === "OWNER" && member.role !== "OWNER" && (
+                    {false && group.role === "OWNER" && member.role !== "OWNER" && (
                       <button
                         className="member-role-action"
                         type="button"
                         onClick={() =>
                           onUpdateMemberRole(
-                            member.id,
+                            String(member.user.id),
                             member.role === "ADMIN" ? "MEMBER" : "ADMIN",
                           )
                         }

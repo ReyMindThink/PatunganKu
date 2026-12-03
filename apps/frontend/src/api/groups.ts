@@ -1,6 +1,15 @@
 import { api } from "./client";
 import type { Group } from "@/types";
-import type { GroupCreated, GroupSummary, JoinResult } from "@/types/api";
+import type {
+  GroupBalances,
+  GroupCreated,
+  GroupDebts,
+  GroupDetail,
+  GroupMemberRow,
+  GroupSummary,
+  GroupTasks,
+  JoinResult,
+} from "@/types/api";
 
 function toGroup(g: Pick<GroupSummary, "id" | "name" | "myRole" | "memberCount" | "balance">): Group {
   return {
@@ -26,3 +35,9 @@ export async function createGroup(name: string, idempotencyKey?: string) {
 }
 export const joinGroup = (code: string, idempotencyKey?: string) =>
   api.post<JoinResult>("/groups/join", { code }, { idempotencyKey });
+
+export const getGroup = (id: number) => api.get<GroupDetail>(`/groups/${id}`);
+export const listMembers = (id: number) => api.get<GroupMemberRow[]>(`/groups/${id}/members`);
+export const getTasks = (id: number) => api.get<GroupTasks>(`/groups/${id}/tasks`);
+export const getBalances = (id: number) => api.get<GroupBalances>(`/groups/${id}/balances`);
+export const getDebts = (id: number) => api.get<GroupDebts>(`/groups/${id}/debts`);
