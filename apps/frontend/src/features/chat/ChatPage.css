@@ -341,3 +341,21 @@
     padding: 24px 24px 112px;
   }
 }
+.chat-event-time {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+.chat-review-complaint {
+  margin-top: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #0029b0;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}

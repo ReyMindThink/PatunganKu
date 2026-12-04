@@ -16,12 +16,22 @@ describe("objekApproval", () => {
   it("bentuk lengkap tanpa field lain (email pengaju dan kolom subjek tambahan tidak bocor)", () => {
     const o = buat(dasar());
     assert.deepEqual(Object.keys(o).sort(), [
-      "approveCount", "canVote", "createdAt", "decidedAt", "eligibleCount", "expiresAt", "groupId", "id", "myVote", "rejectCount",
+      "approveCount", "canVote", "createdAt", "decidedAt", "decidedBy", "eligibleCount", "expiresAt", "groupId", "id", "myVote", "rejectCount",
       "requestedBy", "required", "rule", "status", "subject", "subjectId", "subjectType",
     ]);
     assert.deepEqual(o.requestedBy, { id: 2, name: "Pengaju" });
     assert.deepEqual(o.subject, { transactionId: 5, description: "Makan", amount: 70000, mode: "EQUAL_ALL", receiptStatus: "FAILED" });
     assert.equal(o.decidedAt, null);
+  });
+  it("decidedBy: pemberi suara terakhir yang searah dengan hasil, null bila masih terbuka", () => {
+    const votes = [
+      { userId: 1, vote: "APPROVE", votedAt: new Date(SEKARANG - 50), user: { id: 1, name: "Satu" } },
+      { userId: 3, vote: "REJECT", votedAt: new Date(SEKARANG - 40), user: { id: 3, name: "Tiga" } },
+      { userId: 4, vote: "APPROVE", votedAt: new Date(SEKARANG - 30), user: { id: 4, name: "Empat" } },
+    ];
+    assert.deepEqual(buat(dasar({ status: "APPROVED", votes })).decidedBy, { id: 4, name: "Empat" });
+    assert.deepEqual(buat(dasar({ status: "REJECTED", votes })).decidedBy, { id: 3, name: "Tiga" });
+    assert.equal(buat(dasar({ votes })).decidedBy, null);
   });
   it("subjek tidak ada: subject null", () => {
     assert.equal(buat(dasar(), admin, null).subject, null);

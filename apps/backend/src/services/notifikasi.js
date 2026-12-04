@@ -33,7 +33,15 @@ export function buatLayananNotifikasi({ db }) {
         }),
       buatKursor: (n) => ({ t: n.createdAt.toISOString(), id: n.id }),
     });
-    return { data: hasil.data.map(objek), nextCursor: hasil.nextCursor, hasMore: hasil.hasMore };
+    const data = hasil.data.map(objek);
+    // Nama dalam muatan adalah salinan saat kejadian; ganti dengan nama pengguna sekarang supaya
+    // pengguna yang mengganti nama langsung terbaca dengan nama barunya.
+    const idPenalang = [...new Set(data.map((n) => n.payload?.payerId).filter((id) => Number.isInteger(id)))];
+    if (idPenalang.length > 0 && db.user?.findMany) {
+      const nama = new Map((await db.user.findMany({ where: { id: { in: idPenalang } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+      for (const n of data) if (nama.has(n.payload?.payerId)) n.payload.payerName = nama.get(n.payload.payerId);
+    }
+    return { data, nextCursor: hasil.nextCursor, hasMore: hasil.hasMore };
   }
 
   const jumlahBelumDibaca = async (userId) => ({ count: await db.notification.count({ where: { userId, readAt: null } }) });

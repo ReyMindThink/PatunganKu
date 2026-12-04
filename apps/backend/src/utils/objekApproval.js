@@ -10,6 +10,13 @@ export function objekApproval(a, subject, pemanggil, sekarang) {
   const terbuka = a.status === "OPEN" && a.expiresAt.getTime() > sekarang;
   const bolehMilih = bolehMemilih({ rule: a.rule, role: pemanggil.role });
   const canVote = terbuka && (a.requestedBy === pemanggil.userId) === false && bolehMilih && saya === null;
+  // Pemutus: pemberi suara terakhir yang searah dengan hasil (APPROVED dari suara APPROVE, REJECTED
+  // dari REJECT). Nama dibaca dari pengguna saat ini, jadi ikut berubah bila pengguna ganti nama.
+  const searah = a.status === "APPROVED" ? "APPROVE" : a.status === "REJECTED" ? "REJECT" : null;
+  const pemutus =
+    searah === null
+      ? null
+      : [...votes].filter((v) => v.vote === searah && v.user).sort((x, y) => new Date(y.votedAt ?? 0) - new Date(x.votedAt ?? 0))[0] ?? null;
   return {
     id: a.id,
     groupId: a.groupId,
@@ -24,6 +31,7 @@ export function objekApproval(a, subject, pemanggil, sekarang) {
     myVote: saya === null ? null : saya.vote,
     canVote,
     requestedBy: { id: a.requester.id, name: a.requester.name },
+    decidedBy: pemutus === null ? null : { id: pemutus.user.id, name: pemutus.user.name },
     subject:
       subject === null || subject === undefined
         ? null

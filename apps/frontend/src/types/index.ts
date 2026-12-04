@@ -57,6 +57,9 @@ export type TransactionComplaint = {
   transactionId: number;
   description: string;
   submittedBy: string;
+  submittedById?: number;
+  canDecide?: boolean;
+  blockedReason?: string | null;
   decisionNote?: string | null;
   status: "pending" | "accepted" | "rejected";
   resolvedBy?: string;
@@ -75,6 +78,7 @@ export type ReceiptSubmission = {
   splits: TransactionSplit[];
   imageUrl: string | null;
   submittedBy: string;
+  submittedById?: number;
   verificationFailed: boolean;
   createdAt?: string;
   status: "pending" | "approved" | "rejected";

@@ -68,6 +68,8 @@ export default function GroupDetail({
   onCancelPayment,
   onGroupChanged,
   syncTick = 0,
+  focusComplaintId = null,
+  onFocusHandled,
 }: {
   group: Group;
   tab: GroupTab;
@@ -86,6 +88,8 @@ export default function GroupDetail({
   onCancelPayment: (id: number) => Promise<void>;
   onGroupChanged: (left?: boolean) => Promise<void>;
   syncTick?: number;
+  focusComplaintId?: number | null;
+  onFocusHandled?: () => void;
 }) {
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
   const currentDate = new Date();
@@ -105,6 +109,21 @@ export default function GroupDetail({
   const [openComplaintId, setOpenComplaintId] = useState<number | null>(null);
   const [openPaymentSubmissionId, setOpenPaymentSubmissionId] = useState<number | null>(null);
   const [decisionReason, setDecisionReason] = useState("");
+
+  // Dari chat: "Tinjau & koreksi komplain" membuka tab Tugas, kartu komplain itu terbuka dan tergulir ke layar.
+  useEffect(() => {
+    if (focusComplaintId === null) return;
+    setTab("tugas");
+    setTaskFilter("complaint");
+    setOpenComplaintId(focusComplaintId);
+    setActionError(null);
+    const timer = window.setTimeout(() => {
+      document.getElementById(`complaint-card-${focusComplaintId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      onFocusHandled?.();
+    }, 350);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusComplaintId]);
   const [complaintCorrection, setComplaintCorrection] = useState<ComplaintCorrection | null>(null);
   const [taskPhoto, setTaskPhoto] = useState<{ src: string; alt: string } | null>(null);
   const monthTabsRef = useRef<HTMLDivElement>(null);
@@ -840,15 +859,19 @@ export default function GroupDetail({
                   const isOpen = openComplaintId === complaint.id;
                   return (
                     <article
+                      id={`complaint-card-${complaint.id}`}
                       className={`task-card approval-task ${isOpen ? "is-open" : ""}`}
                       key={complaint.id}
                     >
                       <button
                         className="task-summary"
                         onClick={() =>
-                          setOpenComplaintId((current) =>
-                            current === complaint.id ? null : complaint.id,
-                          )
+                          {
+                            setActionError(null);
+                            setDecisionReason("");
+                            setComplaintCorrection(null);
+                            setOpenComplaintId((current) => (current === complaint.id ? null : complaint.id));
+                          }
                         }
                       >
                         <span>
@@ -872,46 +895,62 @@ export default function GroupDetail({
                               Lihat transaksi dan struk
                             </button>
                           )}
-                          <ComplaintCorrectionPanel
-                            groupId={group.id}
-                            transactionId={complaint.transactionId}
-                            onChange={setComplaintCorrection}
-                          />
-                          <label className="decision-reason">
-                            <span>Alasan keputusan (wajib bila komplain diterima)</span>
-                            <textarea
-                              value={decisionReason}
-                              maxLength={500}
-                              onChange={(event) => setDecisionReason(event.target.value)}
-                            />
-                          </label>
-                          <div className="task-actions">
-                            <button
-                              className="secondary-action"
-                              disabled={busy}
-                              onClick={() =>
-                                void runAction(async () => {
-                                  await onResolveComplaintTask(complaint.id, "rejected", decisionReason.trim());
-                                  setDecisionReason("");
-                                }, "Gagal memutuskan komplain.")
-                              }
-                            >
-                              Tolak komplain
-                            </button>
-                            <button
-                              className="solid-action"
-                              disabled={busy || !decisionReason.trim()}
-                              onClick={() =>
-                                void runAction(async () => {
-                                  await onResolveComplaintTask(complaint.id, "accepted", decisionReason.trim(), complaintCorrection);
-                                  setDecisionReason("");
-                                  setComplaintCorrection(null);
-                                }, "Gagal memutuskan komplain.")
-                              }
-                            >
-                              {complaintCorrection ? "Terima & terapkan koreksi" : "Terima & batalkan transaksi"}
-                            </button>
-                          </div>
+                          {complaint.canDecide ? (
+                            <>
+                              <ComplaintCorrectionPanel
+                                groupId={group.id}
+                                transactionId={complaint.transactionId}
+                                onChange={setComplaintCorrection}
+                              />
+                              <label className="decision-reason">
+                                <span>Alasan keputusan (wajib bila komplain diterima)</span>
+                                <textarea
+                                  value={decisionReason}
+                                  maxLength={500}
+                                  onChange={(event) => setDecisionReason(event.target.value)}
+                                />
+                              </label>
+                              <div className="task-actions">
+                                <button
+                                  className="secondary-action"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void runAction(async () => {
+                                      await onResolveComplaintTask(complaint.id, "rejected", decisionReason.trim());
+                                      setDecisionReason("");
+                                    }, "Gagal memutuskan komplain.")
+                                  }
+                                >
+                                  Tolak komplain
+                                </button>
+                                <button
+                                  className="solid-action"
+                                  disabled={busy || !decisionReason.trim()}
+                                  onClick={() =>
+                                    void runAction(async () => {
+                                      await onResolveComplaintTask(complaint.id, "accepted", decisionReason.trim(), complaintCorrection);
+                                      setDecisionReason("");
+                                      setComplaintCorrection(null);
+                                    }, "Gagal memutuskan komplain.")
+                                  }
+                                >
+                                  {complaintCorrection ? "Terima & terapkan koreksi" : "Terima & batalkan transaksi"}
+                                </button>
+                              </div>
+                              {!decisionReason.trim() && (
+                                <small className="task-hint">Isi alasan keputusan dulu untuk menerima komplain.</small>
+                              )}
+                              {actionError && (
+                                <small className="task-error" role="alert">
+                                  {actionError}
+                                </small>
+                              )}
+                            </>
+                          ) : (
+                            <p className="task-hint">
+                              {complaint.blockedReason ?? "Komplain ini menunggu keputusan admin lain."}
+                            </p>
+                          )}
                         </div>
                       )}
                     </article>

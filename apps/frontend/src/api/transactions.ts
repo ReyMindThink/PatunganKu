@@ -32,6 +32,7 @@ export type ApiTransaction = {
   expiresAt: string | null;
   createdAt: string;
   receipt?: ReceiptSummary | null;
+  complaint?: { allowed: boolean; reason: string | null };
 };
 
 export type NewTransaction = {

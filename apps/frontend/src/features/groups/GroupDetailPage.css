@@ -1109,3 +1109,16 @@
   font-size: 12px;
   color: #b42318;
 }
+
+.task-hint {
+  display: block;
+  font-size: 12px;
+  opacity: 0.7;
+  margin: 4px 0;
+}
+.task-error {
+  display: block;
+  font-size: 13px;
+  color: #b42318;
+  margin: 6px 0;
+}
