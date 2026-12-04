@@ -11,6 +11,8 @@ export type ApiComplaint = {
   decidedBy: UserRef | null;
   decidedAt: string | null;
   decisionNote: string | null;
+  canDecide: boolean;
+  decideBlockedReason: string | null;
   createdAt: string;
 };
 

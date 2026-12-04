@@ -16,6 +16,7 @@ export type ApiApproval = {
   myVote: ApprovalVote | null;
   canVote: boolean;
   requestedBy: UserRef;
+  decidedBy: UserRef | null;
   subject: {
     transactionId: number;
     description: string;

@@ -88,6 +88,9 @@ function toComplaint(groupId: number, c: ApiComplaint): TransactionComplaint {
     transactionId: c.transaction.id,
     description: c.message,
     submittedBy: c.by.name,
+    submittedById: c.by.id,
+    canDecide: c.canDecide,
+    blockedReason: c.decideBlockedReason,
     decisionNote: c.decisionNote,
     status: COMPLAINT_STATUS[c.status] ?? "rejected",
     resolvedBy: c.decidedBy?.name,
@@ -112,6 +115,8 @@ function toPayment(groupId: number, p: ApiPayment): PaymentSubmission {
     receiverId: p.receiver.id,
     rejectReason: p.rejectReason,
     createdAt: p.createdAt ?? undefined,
+    // Pelunasan dikonfirmasi atau ditolak oleh penerimanya.
+    resolvedBy: p.status === "PENDING" ? undefined : p.receiver.name,
     imageUrl: null,
     status: PAYMENT_STATUS[p.status] ?? "rejected",
   };
@@ -144,6 +149,8 @@ async function toReceipt(groupId: number, a: ApiApproval): Promise<ReceiptSubmis
     splits,
     imageUrl: null,
     submittedBy: a.requestedBy.name,
+    submittedById: a.requestedBy.id,
+    resolvedBy: a.decidedBy?.name,
     verificationFailed,
     createdAt: a.createdAt,
     status,

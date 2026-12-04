@@ -48,6 +48,7 @@ function buatDb(awal = {}) {
         return s.daftarHasil;
       },
     },
+    approvalVote: { findFirst: async () => null },
     paymentMethod: { count: async (arg) => { catat("paymentMethod.count", arg); return s.metode.filter((m) => cocok(m, arg.where)).length; } },
     receiptExtraction: { count: async (arg) => { catat("receiptExtraction.count", arg); return s.ekstraksi; } },
     groupMember: { findMany: async (arg) => { catat("groupMember.findMany", arg); return s.anggota.map((userId) => ({ userId, role: (s.peran ?? {})[userId] ?? "MEMBER" })); } },

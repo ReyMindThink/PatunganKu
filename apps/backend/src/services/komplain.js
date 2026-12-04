@@ -11,6 +11,7 @@
 //    ACTIVE: tanggungan lama dibalik dengan REVERSAL, lalu CHARGE baru ditulis sesuai koreksi.
 // 2. Isi komplain tidak pernah masuk muatan notifikasi; penerima membukanya lewat endpoint ini.
 import { GROUP_ROLE } from "../config/constants.js";
+import { galatDariPenghalang, penghalangAjukan, penghalangPutus } from "../utils/aturanKomplain.js";
 import { catatAudit } from "../utils/audit.js";
 import { HttpError } from "../utils/httpError.js";
 import { bagiMerata } from "../utils/pembagian.js";
@@ -28,7 +29,9 @@ const PILIH = {
 const konflik = (pesan) => new HttpError(409, "invalid-state", pesan);
 const adalahAdmin = (role) => role === GROUP_ROLE.OWNER || role === GROUP_ROLE.ADMIN;
 
-const objek = (k) => ({
+const objek = (k, putus = { boleh: false, alasan: null }) => ({
+  canDecide: putus.boleh,
+  decideBlockedReason: putus.alasan,
   id: k.id,
   transaction: { id: k.transaction.id, description: k.transaction.description, amount: k.transaction.amount, status: k.transaction.status, payer: k.transaction.payer },
   by: k.user,
@@ -43,25 +46,35 @@ const objek = (k) => ({
 export function buatLayananKomplain({ db, ledger, notifikasi = tanpaNotifikasi, sekarang = Date.now }) {
   const waktu = () => new Date(sekarang());
 
+  const adminIdsAktif = async (klien, groupId) => {
+    const baris = await klien.groupMember.findMany({ where: { groupId, status: "ACTIVE", role: { in: [GROUP_ROLE.OWNER, GROUP_ROLE.ADMIN] } }, select: { userId: true } });
+    return baris.map((b) => b.userId);
+  };
+  // Apakah pemanggil boleh memutuskan komplain ini, dan bila admin tetapi terhalang, alasannya
+  // (supaya layar menampilkan "menunggu admin lain" alih-alih tombol yang pasti ditolak server).
+  const putusanUntuk = (ctx, k, adminIds) => {
+    if (k.status !== "OPEN") return { boleh: false, alasan: null };
+    const h = penghalangPutus({ userId: ctx.userId, adalahAdmin: adalahAdmin(ctx.role), payerId: k.transaction.payer.id, pengajuId: k.user.id, adminIds });
+    return h === null ? { boleh: true, alasan: null } : { boleh: false, alasan: adalahAdmin(ctx.role) ? h.message : null };
+  };
+
   const anggotaLain = async (tx, groupId, kecualiUserId) => {
     const baris = await tx.groupMember.findMany({ where: { groupId, status: "ACTIVE" }, select: { userId: true } });
     return baris.map((b) => b.userId).filter((id) => id !== kecualiUserId);
   };
 
-  // Setiap anggota aktif boleh komplain, bukan hanya yang ditagih: anggota yang justru terlewat
-  // dari pembagian juga perlu jalan untuk melapor. Pengecualian: anggota yang ikut memberi suara
-  // pada persetujuan struk ini (admin yang mengonfirmasi) tidak mengomplain keputusannya sendiri.
+  // Hanya peserta transaksi (punya bagian) yang boleh komplain. Tidak boleh: penalang, dan anggota
+  // yang ikut memberi suara pada persetujuan struk ini (admin yang mengonfirmasi keputusannya sendiri).
   async function ajukan(tx, ctx, transactionId, { message }) {
     const t = await tx.transaction.findFirst({ where: { id: transactionId, groupId: ctx.groupId }, select: PILIH_TRANSAKSI });
     if (t === null) throw new HttpError(404, "not-found", "Transaksi tidak ditemukan.");
-    if (t.status !== "ACTIVE") throw konflik("Hanya transaksi yang sudah dikonfirmasi admin yang dapat dikomplain.");
     const ikutMengonfirmasi = await tx.approvalVote.findFirst({
       where: { userId: ctx.userId, approval: { subjectType: "TRANSACTION", subjectId: transactionId, groupId: ctx.groupId } },
       select: { id: true },
     });
-    if (ikutMengonfirmasi !== null) {
-      throw new HttpError(409, "confirmer-cannot-complain", "Anda ikut mengonfirmasi struk ini, jadi tidak dapat mengomplainnya.");
-    }
+    const bagian = await tx.transactionShare.findFirst({ where: { transactionId, userId: ctx.userId, amount: { gt: 0 } }, select: { userId: true } });
+    const halangan = penghalangAjukan({ transaksi: t, userId: ctx.userId, punyaBagian: bagian !== null, ikutMengonfirmasi: ikutMengonfirmasi !== null });
+    if (halangan !== null) throw galatDariPenghalang(halangan);
     const terbuka = await tx.complaint.findFirst({ where: { transactionId, userId: ctx.userId, status: "OPEN" }, select: { id: true } });
     if (terbuka !== null) throw konflik("Komplain Anda atas transaksi ini masih menunggu keputusan admin.");
 
@@ -106,24 +119,15 @@ export function buatLayananKomplain({ db, ledger, notifikasi = tanpaNotifikasi, 
         }),
       buatKursor: (k) => ({ t: k.createdAt.toISOString(), id: k.id }),
     });
-    return { data: hasil.data.map(objek), nextCursor: hasil.nextCursor, hasMore: hasil.hasMore };
+    const adminIds = await adminIdsAktif(db, ctx.groupId);
+    return { data: hasil.data.map((k) => objek(k, putusanUntuk(ctx, k, adminIds))), nextCursor: hasil.nextCursor, hasMore: hasil.hasMore };
   }
 
   async function detail(ctx, complaintId) {
     const k = await db.complaint.findFirst({ where: { id: complaintId, groupId: ctx.groupId }, select: PILIH });
     if (k === null) throw new HttpError(404, "not-found", "Komplain tidak ditemukan.");
     if (adalahAdmin(ctx.role) === false && k.user.id !== ctx.userId) throw new HttpError(403, "forbidden", "Anda hanya dapat melihat komplain milik Anda sendiri.");
-    return objek(k);
-  }
-
-  // Penalang tidak memutuskan komplain atas transaksinya sendiri selama masih ada admin lain yang
-  // aktif. Bila dia satu-satunya admin, keputusannya tetap dijalankan agar komplain tidak macet,
-  // tetapi ditandai selfDecided di riwayat.
-  async function adminLainAda(tx, groupId, kecualiUserId) {
-    const lain = await tx.groupMember.count({
-      where: { groupId, status: "ACTIVE", role: { in: [GROUP_ROLE.OWNER, GROUP_ROLE.ADMIN] }, userId: { not: kecualiUserId } },
-    });
-    return lain > 0;
+    return objek(k, putusanUntuk(ctx, k, await adminIdsAktif(db, ctx.groupId)));
   }
 
   // Koreksi transaksi aktif: hitung pembagian baru, balik tanggungan lama, tulis tanggungan baru.
@@ -191,18 +195,10 @@ export function buatLayananKomplain({ db, ledger, notifikasi = tanpaNotifikasi, 
     if (k.status !== "OPEN") throw konflik("Komplain ini sudah diputuskan.");
 
     const penalangSendiri = k.transaction.payerId === ctx.userId;
-    if (penalangSendiri && (await adminLainAda(tx, ctx.groupId, ctx.userId))) {
-      throw new HttpError(409, "payer-cannot-decide", "Anda menalangi transaksi ini. Minta admin lain yang memutuskan komplainnya.");
-    }
-
-    // Pengaju yang juga admin tidak memutuskan komplainnya sendiri selama masih ada admin lain
-    // (selain penalang, yang sudah dilarang di atas) yang dapat memutuskan.
-    if (k.userId === ctx.userId) {
-      const pemutusLain = await tx.groupMember.count({
-        where: { groupId: ctx.groupId, status: "ACTIVE", role: { in: [GROUP_ROLE.OWNER, GROUP_ROLE.ADMIN] }, userId: { notIn: [ctx.userId, k.transaction.payerId] } },
-      });
-      if (pemutusLain > 0) throw new HttpError(409, "complainant-cannot-decide", "Anda yang mengajukan komplain ini. Minta admin lain yang memutuskannya.");
-    }
+    const halangan = penghalangPutus({
+      userId: ctx.userId, adalahAdmin: true, payerId: k.transaction.payerId, pengajuId: k.userId, adminIds: await adminIdsAktif(tx, ctx.groupId),
+    });
+    if (halangan !== null) throw galatDariPenghalang(halangan);
 
     const keputusan = { status: decision, decidedBy: ctx.userId, decidedAt: waktu(), decisionNote: reason ?? null };
     const klaim = await tx.complaint.updateMany({ where: { id: k.id, status: "OPEN" }, data: keputusan });

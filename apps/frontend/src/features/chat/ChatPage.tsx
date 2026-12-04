@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Avatar, { groupTone } from "@/components/ui/Avatar";
 import RoundButton from "@/components/ui/RoundButton";
 import TaskBadge from "@/components/ui/TaskBadge";
@@ -18,6 +18,22 @@ type ChatEvent =
   | { id: number; type: "complaint"; item: TransactionComplaint };
 
 type StatusTone = "pending" | "confirmed" | "rejected";
+
+const WIB = "Asia/Jakarta";
+const dayKey = (iso?: string) =>
+  iso ? new Intl.DateTimeFormat("en-CA", { timeZone: WIB }).format(new Date(iso)) : "";
+const dayLabel = (iso: string) =>
+  new Intl.DateTimeFormat("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: WIB,
+  }).format(new Date(iso));
+const timeLabel = (iso?: string) =>
+  iso
+    ? new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: WIB }).format(new Date(iso))
+    : "";
 
 function getRoleSuffix(role?: Group["role"]) {
   return role ? ` (${roleLabels[role]})` : "";
@@ -98,6 +114,7 @@ function ChatStatusReply({
 export default function ChatPage({
   group,
   userName,
+  meId = null,
   receiptSubmissions,
   payments,
   complaints,
@@ -107,9 +124,11 @@ export default function ChatPage({
   onAddBill,
   onAddPayment,
   onOpenTransaction,
+  onOpenComplaint,
 }: {
   group: Group;
   userName: string;
+  meId?: number | null;
   receiptSubmissions: ReceiptSubmission[];
   payments: PaymentSubmission[];
   complaints: TransactionComplaint[];
@@ -119,6 +138,7 @@ export default function ChatPage({
   onAddBill: () => void;
   onAddPayment: () => void;
   onOpenTransaction: (transaction: Transaction) => void;
+  onOpenComplaint?: (complaintId: number) => void;
 }) {
   const [isActionOpen, setIsActionOpen] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<{ src: string; alt: string } | null>(
@@ -177,10 +197,23 @@ export default function ChatPage({
 
       <section className="chat-area" ref={chatAreaRef}>
         <div className="chat-stream">
-          <div className="date-chip">Desember 2026</div>
-
-          {events.map((event) => {
-            const isMine = event.item.submittedBy === userName;
+          {events.map((event, index) => {
+            const senderId =
+              event.type === "payment" ? event.item.senderId : event.item.submittedById;
+            // Pengirim dikenali lewat id (tahan ganti nama); nama hanya cadangan bila id tidak ada.
+            const isMine =
+              meId !== null && senderId !== undefined
+                ? senderId === meId
+                : event.item.submittedBy === userName;
+            const thisDay = dayKey(event.item.createdAt);
+            const showDay =
+              thisDay !== "" && (index === 0 || dayKey(events[index - 1].item.createdAt) !== thisDay);
+            const dayChip = showDay && event.item.createdAt && (
+              <div className="date-chip" key={`day-${thisDay}-${index}`}>
+                {dayLabel(event.item.createdAt)}
+              </div>
+            );
+            const clock = timeLabel(event.item.createdAt);
             const member = group.memberList.find((item) => item.name === event.item.submittedBy);
             const initials =
               event.item.submittedBy
@@ -215,7 +248,9 @@ export default function ChatPage({
                     : "rejected";
               const transaction = getReceiptTransaction(event.item, transactions);
               return (
-                <div className={threadClass} key={`bill-${event.id}`}>
+                <Fragment key={`bill-${event.id}`}>
+                {dayChip}
+                <div className={threadClass}>
                   {avatar}
                   <div className="chat-event-content">
                     <div className="chat-event-message">
@@ -232,8 +267,10 @@ export default function ChatPage({
                       )}
                     </div>
                     <ChatStatusReply tone={statusTone} status={status} />
+                    {clock && <small className="chat-event-time">{clock}</small>}
                   </div>
                 </div>
+                </Fragment>
               );
             }
 
@@ -249,7 +286,9 @@ export default function ChatPage({
                     ? "confirmed"
                     : "rejected";
               return (
-                <div className={threadClass} key={`payment-${event.id}`}>
+                <Fragment key={`payment-${event.id}`}>
+                {dayChip}
+                <div className={threadClass}>
                   {avatar}
                   <div className="chat-event-content">
                     <div className="chat-event-message">
@@ -270,8 +309,10 @@ export default function ChatPage({
                       )}
                     </div>
                     <ChatStatusReply tone={statusTone} status={status} />
+                    {clock && <small className="chat-event-time">{clock}</small>}
                   </div>
                 </div>
+                </Fragment>
               );
             }
 
@@ -292,7 +333,9 @@ export default function ChatPage({
                   ? "confirmed"
                   : "rejected";
             return (
-              <div className={threadClass} key={`complaint-${event.id}`}>
+              <Fragment key={`complaint-${event.id}`}>
+              {dayChip}
+              <div className={threadClass}>
                 {avatar}
                 <div className="chat-event-content">
                   <div className="chat-event-message">
@@ -312,8 +355,15 @@ export default function ChatPage({
                     )}
                   </div>
                   <ChatStatusReply tone={statusTone} status={status} />
+                  {event.item.status === "pending" && event.item.canDecide && onOpenComplaint && (
+                    <button type="button" className="chat-review-complaint" onClick={() => onOpenComplaint(event.item.id)}>
+                      Tinjau & koreksi komplain
+                    </button>
+                  )}
+                  {clock && <small className="chat-event-time">{clock}</small>}
                 </div>
               </div>
+              </Fragment>
             );
           })}
         </div>

@@ -3,6 +3,7 @@
 // tx dari pembungkus idempotensi sehingga perubahan, share, CHARGE, dan audit satu atomik.
 // ctx = { userId, groupId, role } berasal dari token dan keanggotaan, bukan dari body.
 import { TRANSAKSI } from "../config/constants.js";
+import { penghalangAjukan } from "../utils/aturanKomplain.js";
 import { catatAudit } from "../utils/audit.js";
 import { rentangBulanWib } from "../utils/bulanWib.js";
 import { HttpError } from "../utils/httpError.js";
@@ -45,7 +46,19 @@ export function buatLayananTransaksi({ db, ledger, notifikasi = tanpaNotifikasi,
       },
     });
     const terakhir = (t.extractions ?? [])[0] ?? null;
-    return { ...objekTransaksi(t, ctx, { rinci: true }), receipt: objekEkstraksiStruk(terakhir, t.amount) };
+    // Layar tahu lebih dulu apakah pemanggil boleh mengomplain (dan alasannya), supaya tombolnya
+    // tidak mengantar pengguna mengetik komplain yang pasti ditolak server.
+    let komplain = { allowed: false, reason: null };
+    if (t.status === "ACTIVE") {
+      const ikut = await klien.approvalVote.findFirst({
+        where: { userId: ctx.userId, approval: { subjectType: "TRANSACTION", subjectId: transactionId, groupId: ctx.groupId } },
+        select: { id: true },
+      });
+      const bagian = (t.shares ?? []).some((s) => s.userId === ctx.userId && s.amount > 0);
+      const h = penghalangAjukan({ transaksi: t, userId: ctx.userId, punyaBagian: bagian, ikutMengonfirmasi: ikut !== null });
+      komplain = { allowed: h === null, reason: h === null ? null : h.message };
+    }
+    return { ...objekTransaksi(t, ctx, { rinci: true }), receipt: objekEkstraksiStruk(terakhir, t.amount), complaint: komplain };
   }
 
   const tidakValid = (field, pesan) => new HttpError(400, "validation-failed", "Data yang dikirim tidak valid.", [{ field, message: pesan }]);

@@ -57,6 +57,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => (getSession() ? "home" : "auth"));
   const [direction, setDirection] = useState<PushDirection>("none");
   const [transitionKey, setTransitionKey] = useState(0);
+  const [focusComplaintId, setFocusComplaintId] = useState<number | null>(null);
   const [syncTick, setSyncTick] = useState(0); // naik tiap data umpan diperbarui; layar yang memuat sendiri ikut memuat ulang
   const [groups, setGroups] = useState<Group[]>([]);
   const [selectedGroup, setSelectedGroup] = useState<Group>(NO_GROUP);
@@ -253,7 +254,10 @@ export default function App() {
       if (document.visibilityState !== "visible") return;
       refreshUnread();
       if (route === "home") refreshGroups().catch(() => {});
-      if (inGroupArea) void Promise.all([refreshFeed(), refreshGroups().catch(() => {})]);
+      if (inGroupArea) {
+        void Promise.all([refreshFeed(), refreshGroups().catch(() => {})]);
+        if (selectedGroup.id !== 0) void loadGroupMembers(selectedGroup.id);
+      }
     };
     const timer = window.setInterval(tick, 20000);
     document.addEventListener("visibilitychange", tick);
@@ -453,6 +457,8 @@ export default function App() {
         onResolveComplaintTask={resolveComplaint}
         onCancelPayment={cancelOwnPayment}
         syncTick={syncTick}
+        focusComplaintId={focusComplaintId}
+        onFocusHandled={() => setFocusComplaintId(null)}
       />
     ) : route === "upload" ? (
       <UploadPage
@@ -474,6 +480,7 @@ export default function App() {
       <ChatPage
         group={selectedGroup}
         userName={userName}
+        meId={meId}
         receiptSubmissions={receiptSubmissions}
         payments={paymentSubmissions}
         complaints={transactionComplaints}
@@ -486,6 +493,11 @@ export default function App() {
           navigate("payment", "left");
         }}
         onOpenTransaction={(transaction) => openTransaction(transaction, "history")}
+        onOpenComplaint={(complaintId) => {
+          setTab("tugas");
+          setFocusComplaintId(complaintId);
+          navigate("group", "left");
+        }}
       />
     ) : route === "transaction" && selectedTransaction ? (
       <TransactionDetailPage
@@ -529,7 +541,12 @@ export default function App() {
     ) : (
       <ProfilePage
         name={userName}
-        onSaveName={setUserName}
+        onSaveName={(name) => {
+          setUserName(name);
+          // Nama baru langsung dipakai di grup, chat, dan daftar anggota.
+          void afterAction();
+          if (selectedGroup.id !== 0) void loadGroupMembers(selectedGroup.id);
+        }}
         onBack={() => navigate("home", "right")}
         onLogout={logout}
       />

@@ -15,7 +15,7 @@ const PILIH = {
   id: true, groupId: true, subjectType: true, subjectId: true, rule: true, requestedBy: true,
   eligibleCount: true, required: true, status: true, expiresAt: true, decidedAt: true, createdAt: true,
   requester: { select: { id: true, name: true } },
-  votes: { select: { userId: true, vote: true } },
+  votes: { select: { userId: true, vote: true, votedAt: true, user: { select: { id: true, name: true } } } },
 };
 const PILIH_SUBJEK = { id: true, description: true, amount: true, mode: true, receiptStatus: true, payerId: true };
 const konflik = (pesan) => new HttpError(409, "invalid-state", pesan);

@@ -71,7 +71,8 @@ function buatTx(awal = {}) {
     groupMember: {
       findMany: async (arg) => {
         catat("groupMember.findMany", arg);
-        return s.anggota.filter((m) => m.status === "ACTIVE").map((m) => ({ userId: m.userId }));
+        const peran = arg.where.role?.in;
+        return s.anggota.filter((m) => m.status === "ACTIVE" && (peran === undefined || peran.includes(m.role))).map((m) => ({ userId: m.userId }));
       },
       count: async (arg) => {
         catat("groupMember.count", arg);
@@ -89,6 +90,10 @@ function buatTx(awal = {}) {
       },
     },
     transactionShare: {
+      findFirst: async (arg) => {
+        const ada = s.bagian.find((b) => b.userId === arg.where.userId && b.amount > 0);
+        return ada === undefined ? null : { userId: ada.userId };
+      },
       deleteMany: async () => {
         s.bagian = [];
         return { count: 1 };
@@ -193,6 +198,19 @@ describe("komplain.ajukan: konfirmator", () => {
     const tx = buatTx({ suara: [{ userId: 1, transactionId: 5 }] });
     const hasil = await layananDari(tx).ajukan(tx, ctx(3), 5, { message: "porsi saya dobel" });
     assert.equal(hasil.status, "OPEN");
+  });
+});
+
+describe("komplain.ajukan: penalang dan non-peserta", () => {
+  it("penalang tidak dapat mengomplain transaksinya sendiri", async () => {
+    const tx = buatTx();
+    await assert.rejects(() => layananDari(tx).ajukan(tx, ctx(2), 5, { message: "salah hitung" }), galat(409, "payer-cannot-complain"));
+  });
+
+  it("anggota tanpa bagian pada transaksi itu tidak dapat mengomplain", async () => {
+    const tx = buatTx({ bagian: [{ userId: 1, amount: 45000 }, { userId: 2, amount: 45000 }] });
+    await assert.rejects(() => layananDari(tx).ajukan(tx, ctx(3), 5, { message: "saya tidak ikut" }), galat(409, "not-participant"));
+    assert.equal(ambil(tx, "complaint.create").length, 0);
   });
 });
 

@@ -37,6 +37,7 @@ export default function TransactionDetailPage({
   const [complaintDescription, setComplaintDescription] = useState("");
   const [complaintSubmitted, setComplaintSubmitted] = useState(false);
   const [complaintError, setComplaintError] = useState("");
+  const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [detail, setDetail] = useState<ApiTransaction | null>(null);
   const [itemsData, setItemsData] = useState<ReceiptItems | null>(null);
@@ -52,6 +53,7 @@ export default function TransactionDetailPage({
     setLoadFailed(false);
     setIsComplaintOpen(false);
     setComplaintSubmitted(false);
+    setBlockedNotice(null);
     getTransaction(groupId, transaction.id)
       .then((data) => {
         if (!cancelled) setDetail(data);
@@ -244,7 +246,15 @@ export default function TransactionDetailPage({
               className="complaint-open-button"
               type="button"
               disabled={detail !== null && detail.status !== "ACTIVE"}
-              onClick={() => setIsComplaintOpen(true)}
+              onClick={() => {
+                // Bila server menyatakan pemanggil tidak berhak (penalang, pengonfirmasi, bukan peserta),
+                // tampilkan alasannya dan jangan buka formulir.
+                if (detail?.complaint && detail.complaint.allowed === false) {
+                  setBlockedNotice(detail.complaint.reason ?? "Anda tidak dapat mengomplain transaksi ini.");
+                } else {
+                  setIsComplaintOpen(true);
+                }
+              }}
             >
               Ajukan komplain untuk transaksi ini
             </button>
@@ -255,6 +265,18 @@ export default function TransactionDetailPage({
           Lihat pelunasan
         </button>
       </section>
+
+      {blockedNotice && (
+        <div className="complaint-blocked-overlay" role="presentation" onClick={() => setBlockedNotice(null)}>
+          <div className="complaint-blocked-dialog" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <strong>Komplain tidak dapat diajukan</strong>
+            <p>{blockedNotice}</p>
+            <button className="solid-action" type="button" onClick={() => setBlockedNotice(null)}>
+              Mengerti
+            </button>
+          </div>
+        </div>
+      )}
 
       {isPhotoOpen && photo && (
         <button
