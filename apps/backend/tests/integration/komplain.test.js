@@ -57,6 +57,10 @@ describe("komplain transaksi di SQL Server", () => {
     await buatAnggota(grup.id, penalang.id, { role: penalangAdmin ? "ADMIN" : "MEMBER" });
     await buatAnggota(grup.id, pengadu.id);
     const transaksi = await buatTransaksi(grup.id, penalang.id, { status: "ACTIVE", amount: 60000 });
+    // Hanya peserta (punya bagian) yang boleh komplain.
+    for (const u of [penalang, pengadu]) {
+      await prisma.transactionShare.create({ data: { transactionId: transaksi.id, userId: u.id, amount: 30000, consent: "ACCEPTED" } });
+    }
     await buatLedger(grup.id, {
       type: "CHARGE", sign: 1, amount: 30000n, debtorUserId: pengadu.id, creditorUserId: penalang.id,
       category: "GROUP", transactionId: transaksi.id, createdBy: penalang.id,
