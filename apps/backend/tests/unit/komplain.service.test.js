@@ -12,6 +12,8 @@ function buatTx(awal = {}) {
       { userId: 3, status: "ACTIVE", role: "MEMBER" },
     ],
     komplain: [],
+    suara: [],
+    bagian: [{ userId: 1, amount: 30000 }, { userId: 2, amount: 30000 }, { userId: 3, amount: 30000 }],
     ...awal,
   };
   const log = [];
@@ -31,13 +33,14 @@ function buatTx(awal = {}) {
       findFirst: async (arg) => {
         catat("transaction.findFirst", arg);
         const t = s.transaksi[arg.where.id];
-        return t === undefined || t.groupId !== arg.where.groupId ? null : { ...t };
+        return t === undefined || t.groupId !== arg.where.groupId ? null : { mode: "EQUAL_ALL", ...t, shares: s.bagian.map((b) => ({ ...b })) };
       },
       updateMany: async (arg) => {
         catat("transaction.updateMany", arg);
         const t = s.transaksi[arg.where.id];
         if (t === undefined || t.status !== arg.where.status) return { count: 0 };
-        Object.assign(t, arg.data);
+        const { version, ...data } = arg.data;
+        Object.assign(t, data);
         return { count: 1 };
       },
     },
@@ -74,7 +77,25 @@ function buatTx(awal = {}) {
         catat("groupMember.count", arg);
         const peran = arg.where.role?.in ?? [];
         const bukan = arg.where.userId?.not;
-        return s.anggota.filter((m) => m.status === "ACTIVE" && peran.includes(m.role) && m.userId !== bukan).length;
+        const bukanSemua = arg.where.userId?.notIn ?? [];
+        return s.anggota.filter((m) => m.status === "ACTIVE" && peran.includes(m.role) && m.userId !== bukan && bukanSemua.includes(m.userId) === false).length;
+      },
+    },
+    approvalVote: {
+      findFirst: async (arg) => {
+        catat("approvalVote.findFirst", arg);
+        const ada = s.suara.find((v) => v.userId === arg.where.userId && v.transactionId === arg.where.approval.subjectId);
+        return ada === undefined ? null : { id: 1 };
+      },
+    },
+    transactionShare: {
+      deleteMany: async () => {
+        s.bagian = [];
+        return { count: 1 };
+      },
+      create: async (arg) => {
+        s.bagian.push({ userId: arg.data.userId, amount: arg.data.amount });
+        return { id: 1 };
       },
     },
     auditLog: {
@@ -93,6 +114,10 @@ const ledger = {
     tx.log.push({ nama: "ledger.balikTanggungan", arg });
     dibalik.push(arg);
     return { entryIds: [1] };
+  },
+  catatTanggungan: async (tx, arg) => {
+    tx.log.push({ nama: "ledger.catatTanggungan", arg });
+    return { entryIds: [2] };
   },
 };
 const kabar = [];
@@ -154,6 +179,20 @@ describe("komplain.ajukan", () => {
     await l.ajukan(tx, ctx(3), 5, { message: "salah hitung" });
     await l.ajukan(tx, ctx(1, "OWNER"), 5, { message: "nominalnya beda dari struk" });
     assert.equal(tx.keadaan.komplain.length, 2);
+  });
+});
+
+describe("komplain.ajukan: konfirmator", () => {
+  it("admin yang ikut memberi suara pada struk ini tidak dapat mengomplainnya", async () => {
+    const tx = buatTx({ suara: [{ userId: 1, transactionId: 5 }] });
+    await assert.rejects(() => layananDari(tx).ajukan(tx, ctx(1, "OWNER"), 5, { message: "nominalnya beda" }), galat(409, "confirmer-cannot-complain"));
+    assert.equal(ambil(tx, "complaint.create").length, 0);
+  });
+
+  it("anggota yang tidak ikut mengonfirmasi tetap boleh", async () => {
+    const tx = buatTx({ suara: [{ userId: 1, transactionId: 5 }] });
+    const hasil = await layananDari(tx).ajukan(tx, ctx(3), 5, { message: "porsi saya dobel" });
+    assert.equal(hasil.status, "OPEN");
   });
 });
 
@@ -274,5 +313,65 @@ describe("komplain.daftar dan detail", () => {
     await assert.rejects(() => layananDari(tx).detail(ctx(2), 10), galat(403, "forbidden"));
     assert.equal((await layananDari(tx).detail(ctx(1, "OWNER"), 10)).id, 10);
     assert.equal((await layananDari(tx).detail(ctx(3), 10)).id, 10);
+  });
+});
+
+describe("komplain.putuskan dengan koreksi", () => {
+  const siapkan = async (opsi) => {
+    const tx = buatTx(opsi);
+    await layananDari(tx).ajukan(tx, ctx(3), 5, { message: "Nominal tidak sesuai struk" });
+    tx.log.length = 0;
+    kabar.length = 0;
+    dibalik.length = 0;
+    return tx;
+  };
+
+  it("nominal dikoreksi: transaksi tetap ACTIVE, tagihan lama dibalik, tagihan baru dibagi rata", async () => {
+    const tx = await siapkan();
+    const hasil = await layananDari(tx).putuskan(tx, ctx(1, "OWNER"), 10, { decision: "ACCEPTED", reason: "Nominal struk 60000", correction: { amount: 60000 } });
+    assert.equal(hasil.status, "ACCEPTED");
+    assert.equal(tx.keadaan.transaksi[5].status, "ACTIVE");
+    assert.equal(tx.keadaan.transaksi[5].amount, 60000);
+    assert.deepEqual(dibalik, [{ groupId: 7, transactionId: 5, createdBy: 1 }]);
+    assert.deepEqual(tx.keadaan.bagian, [{ userId: 1, amount: 20000 }, { userId: 2, amount: 20000 }, { userId: 3, amount: 20000 }]);
+    const baru = ambil(tx, "ledger.catatTanggungan")[0].arg;
+    assert.equal(baru.penalangId, 2);
+    assert.deepEqual(baru.bagian, [{ userId: 1, amount: 20000 }, { userId: 2, amount: 20000 }, { userId: 3, amount: 20000 }]);
+    const r = audit(tx)[0];
+    assert.deepEqual([r.action, r.reason], ["REVISE", "Nominal struk 60000"]);
+    assert.equal(kabar.at(-1).type, "TRANSACTION_REVISED");
+    assert.deepEqual(kabar.at(-1).userIds, [1, 2, 3]);
+  });
+
+  it("pembagian baru (CUSTOM) dengan jumlah salah ditolak 400 tanpa mengubah apa pun", async () => {
+    const tx = await siapkan();
+    await assert.rejects(
+      () => layananDari(tx).putuskan(tx, ctx(1, "OWNER"), 10, { decision: "ACCEPTED", reason: "salah bagi", correction: { participants: [{ userId: 1, amount: 50000 }, { userId: 3, amount: 20000 }] } }),
+      (e) => e.status === 400,
+    );
+    assert.equal(dibalik.length, 0);
+  });
+
+  it("koreksi yang tidak mengubah apa pun ditolak", async () => {
+    const tx = await siapkan();
+    await assert.rejects(
+      () => layananDari(tx).putuskan(tx, ctx(1, "OWNER"), 10, { decision: "ACCEPTED", reason: "sama saja", correction: { amount: 90000 } }),
+      (e) => e.status === 400,
+    );
+  });
+
+  it("pengaju admin tidak memutuskan komplainnya sendiri bila ada admin lain selain penalang", async () => {
+    const tx = buatTx({
+      anggota: [
+        { userId: 1, status: "ACTIVE", role: "OWNER" },
+        { userId: 2, status: "ACTIVE", role: "MEMBER" },
+        { userId: 3, status: "ACTIVE", role: "ADMIN" },
+      ],
+    });
+    await layananDari(tx).ajukan(tx, ctx(3, "ADMIN"), 5, { message: "Nominal tidak sesuai" });
+    await assert.rejects(
+      () => layananDari(tx).putuskan(tx, ctx(3, "ADMIN"), 10, { decision: "REJECTED", reason: "x" }),
+      galat(409, "complainant-cannot-decide"),
+    );
   });
 });

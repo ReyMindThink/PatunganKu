@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { logout as apiLogout } from "@/api/auth";
 import { cancelPayment, confirmPayment, createPayment, rejectPayment } from "@/api/payments";
 import { voteApproval } from "@/api/approvals";
-import { createComplaint, decideComplaint } from "@/api/complaints";
+import { createComplaint, decideComplaint, type ComplaintCorrection } from "@/api/complaints";
 import { api, getSession, setUnauthorizedHandler } from "@/api/client";
 import { getUnreadCount } from "@/api/notifications";
 import { loadGroupFeed } from "@/api/feed";
@@ -57,6 +57,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => (getSession() ? "home" : "auth"));
   const [direction, setDirection] = useState<PushDirection>("none");
   const [transitionKey, setTransitionKey] = useState(0);
+  const [syncTick, setSyncTick] = useState(0); // naik tiap data umpan diperbarui; layar yang memuat sendiri ikut memuat ulang
   const [groups, setGroups] = useState<Group[]>([]);
   const [selectedGroup, setSelectedGroup] = useState<Group>(NO_GROUP);
   const [userName, setUserName] = useState("");
@@ -125,6 +126,14 @@ export default function App() {
       setReceiptSubmissions(feed.receipts);
       setPaymentSubmissions(feed.payments);
       setTransactionComplaints(feed.complaints);
+      // Gambar menyusul di latar belakang; teks dan tombol sudah bisa dipakai.
+      void feed.loadImages((kind, id, url) => {
+        if (ticket !== feedTicket.current) return false;
+        if (kind === "receipt") setReceiptSubmissions((rows) => rows.map((r) => (r.id === id ? { ...r, imageUrl: url } : r)));
+        else setPaymentSubmissions((rows) => rows.map((p) => (p.id === id ? { ...p, imageUrl: url } : p)));
+        return true;
+      });
+      setSyncTick((n) => n + 1);
     } catch {
       /* data lama tetap tampil; pengguna bisa membuka ulang layar */
     }
@@ -235,6 +244,26 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
 
+  // Sinkron otomatis: saat tab terlihat, umpan grup, saldo, tugas, dan lonceng diambil ulang berkala
+  // dan setiap pengguna kembali ke tab ini, sehingga aksi anggota lain (konfirmasi struk, komplain,
+  // koreksi tagihan, pelunasan) muncul tanpa harus memuat ulang halaman.
+  useEffect(() => {
+    if (isAuthRoute || meId === null) return;
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      refreshUnread();
+      if (route === "home") refreshGroups().catch(() => {});
+      if (inGroupArea) void Promise.all([refreshFeed(), refreshGroups().catch(() => {})]);
+    };
+    const timer = window.setInterval(tick, 20000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthRoute, meId, route, inGroupArea, selectedGroup.id]);
+
   async function afterAction() {
     refreshUnread();
     await Promise.all([refreshFeed(), refreshGroups()]);
@@ -302,8 +331,13 @@ export default function App() {
     await afterAction();
   }
 
-  async function resolveComplaint(id: number, status: "accepted" | "rejected", reason?: string) {
-    await decideComplaint(selectedGroup.id, id, status === "accepted" ? "ACCEPTED" : "REJECTED", reason || undefined);
+  async function resolveComplaint(
+    id: number,
+    status: "accepted" | "rejected",
+    reason?: string,
+    correction?: ComplaintCorrection | null,
+  ) {
+    await decideComplaint(selectedGroup.id, id, status === "accepted" ? "ACCEPTED" : "REJECTED", reason || undefined, correction ?? null);
     await afterAction();
   }
 
@@ -418,6 +452,7 @@ export default function App() {
         onResolvePaymentTask={resolvePayment}
         onResolveComplaintTask={resolveComplaint}
         onCancelPayment={cancelOwnPayment}
+        syncTick={syncTick}
       />
     ) : route === "upload" ? (
       <UploadPage
@@ -455,7 +490,7 @@ export default function App() {
     ) : route === "transaction" && selectedTransaction ? (
       <TransactionDetailPage
         groupId={selectedGroup.id}
-        transaction={selectedTransaction}
+        transaction={transactionRecords.find((t) => t.id === selectedTransaction.id) ?? selectedTransaction}
         onBack={() => navigate(transactionReturn, "right")}
         onPay={() => navigate("payment", "left")}
         onSubmitComplaint={submitComplaint}

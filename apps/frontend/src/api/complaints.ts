@@ -14,6 +14,12 @@ export type ApiComplaint = {
   createdAt: string;
 };
 
+export type ComplaintCorrection = {
+  description?: string;
+  amount?: number;
+  participants?: { userId: number; amount: number }[];
+};
+
 export async function listComplaints(groupId: number, status?: ComplaintStatus) {
   const rows: ApiComplaint[] = [];
   let cursor: string | undefined;
@@ -37,10 +43,11 @@ export const decideComplaint = (
   complaintId: number,
   decision: "ACCEPTED" | "REJECTED",
   reason?: string,
+  correction?: ComplaintCorrection | null,
   idempotencyKey?: string,
 ) =>
   api.post<ApiComplaint>(
     `/groups/${groupId}/complaints/${complaintId}/decision`,
-    reason ? { decision, reason } : { decision },
+    { decision, ...(reason ? { reason } : {}), ...(correction ? { correction } : {}) },
     { idempotencyKey },
   );

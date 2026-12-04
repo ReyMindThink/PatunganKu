@@ -1071,3 +1071,41 @@
   font: inherit;
   resize: vertical;
 }
+
+.complaint-correction {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line, #e3e3e3);
+  border-radius: 12px;
+}
+.complaint-correction label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.complaint-correction input:not([type="checkbox"]) {
+  padding: 8px 10px;
+  border: 1px solid var(--line, #d8d8d8);
+  border-radius: 8px;
+  font: inherit;
+}
+.complaint-correction-toggle {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.complaint-correction-row {
+  grid-template-columns: 1fr 120px;
+  align-items: center;
+}
+.complaint-correction-note {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.complaint-correction-error {
+  margin: 0;
+  font-size: 12px;
+  color: #b42318;
+}

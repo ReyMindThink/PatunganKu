@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import Avatar, { groupTone } from "@/components/ui/Avatar";
 import Icon from "@/components/ui/Icon";
+import ComplaintCorrectionPanel from "./ComplaintCorrection";
+import type { ComplaintCorrection } from "@/api/complaints";
 import { Page, PageHeader } from "@/components/layout";
 import { api, ApiError } from "@/api/client";
 import {
@@ -65,6 +67,7 @@ export default function GroupDetail({
   onResolveComplaintTask,
   onCancelPayment,
   onGroupChanged,
+  syncTick = 0,
 }: {
   group: Group;
   tab: GroupTab;
@@ -79,9 +82,10 @@ export default function GroupDetail({
   onResolvePaymentTask: (id: number, status: "confirmed" | "rejected", reason?: string) => Promise<void>;
   transactions: Transaction[];
   complaints: TransactionComplaint[];
-  onResolveComplaintTask: (id: number, status: "accepted" | "rejected", reason?: string) => Promise<void>;
+  onResolveComplaintTask: (id: number, status: "accepted" | "rejected", reason?: string, correction?: ComplaintCorrection | null) => Promise<void>;
   onCancelPayment: (id: number) => Promise<void>;
   onGroupChanged: (left?: boolean) => Promise<void>;
+  syncTick?: number;
 }) {
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
   const currentDate = new Date();
@@ -101,6 +105,7 @@ export default function GroupDetail({
   const [openComplaintId, setOpenComplaintId] = useState<number | null>(null);
   const [openPaymentSubmissionId, setOpenPaymentSubmissionId] = useState<number | null>(null);
   const [decisionReason, setDecisionReason] = useState("");
+  const [complaintCorrection, setComplaintCorrection] = useState<ComplaintCorrection | null>(null);
   const [taskPhoto, setTaskPhoto] = useState<{ src: string; alt: string } | null>(null);
   const monthTabsRef = useRef<HTMLDivElement>(null);
   const [detail, setDetail] = useState<GroupDetailData | null>(null);
@@ -267,7 +272,7 @@ export default function GroupDetail({
     return () => {
       cancelled = true;
     };
-  }, [group.id, tab]);
+  }, [group.id, tab, syncTick]);
   const realPendingTasks = tasks
     ? tasks.approvalsToVote +
       tasks.transactionsAwaitingAdmin +
@@ -294,7 +299,7 @@ export default function GroupDetail({
     return () => {
       cancelled = true;
     };
-  }, [group.id, tab]);
+  }, [group.id, tab, syncTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -741,22 +746,23 @@ export default function GroupDetail({
                       </button>
                       {isOpen && (
                         <div className="task-review">
-                          <button
-                            type="button"
-                            className="task-image-button"
-                            aria-label={`Buka foto struk ${receipt.name}`}
-                            onClick={() =>
-                              setTaskPhoto({
-                                src: receipt.imageUrl ?? "/assets/images/receipt-photo.png",
-                                alt: `Foto struk ${receipt.name}`,
-                              })
-                            }
-                          >
-                            <img
-                              src={receipt.imageUrl ?? "/assets/images/receipt-photo.png"}
-                              alt={`Foto struk ${receipt.name}`}
-                            />
-                          </button>
+                          {receipt.imageUrl ? (
+                            <button
+                              type="button"
+                              className="task-image-button"
+                              aria-label={`Buka foto struk ${receipt.name}`}
+                              onClick={() =>
+                                setTaskPhoto({
+                                  src: receipt.imageUrl as string,
+                                  alt: `Foto struk ${receipt.name}`,
+                                })
+                              }
+                            >
+                              <img src={receipt.imageUrl} alt={`Foto struk ${receipt.name}`} />
+                            </button>
+                          ) : (
+                            <small>Memuat foto struk…</small>
+                          )}
                           <dl>
                             <div>
                               <dt>Nama transaksi</dt>
@@ -866,6 +872,11 @@ export default function GroupDetail({
                               Lihat transaksi dan struk
                             </button>
                           )}
+                          <ComplaintCorrectionPanel
+                            groupId={group.id}
+                            transactionId={complaint.transactionId}
+                            onChange={setComplaintCorrection}
+                          />
                           <label className="decision-reason">
                             <span>Alasan keputusan (wajib bila komplain diterima)</span>
                             <textarea
@@ -892,12 +903,13 @@ export default function GroupDetail({
                               disabled={busy || !decisionReason.trim()}
                               onClick={() =>
                                 void runAction(async () => {
-                                  await onResolveComplaintTask(complaint.id, "accepted", decisionReason.trim());
+                                  await onResolveComplaintTask(complaint.id, "accepted", decisionReason.trim(), complaintCorrection);
                                   setDecisionReason("");
+                                  setComplaintCorrection(null);
                                 }, "Gagal memutuskan komplain.")
                               }
                             >
-                              Terima komplain
+                              {complaintCorrection ? "Terima & terapkan koreksi" : "Terima & batalkan transaksi"}
                             </button>
                           </div>
                         </div>
