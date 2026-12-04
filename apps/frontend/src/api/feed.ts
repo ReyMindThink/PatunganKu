@@ -21,7 +21,13 @@ export type GroupFeed = {
   complaints: TransactionComplaint[];
   // alamat blob yang dibuat untuk gambar; panggil URL.revokeObjectURL saat tidak dipakai lagi
   blobUrls: string[];
+  // Gambar (foto struk, bukti bayar) dimuat sesudah teks tampil supaya layar tidak menunggu
+  // unduhan gambar. onImage mengembalikan false bila umpan sudah usang (alamat langsung dilepas).
+  loadImages: (onImage: (kind: "receipt" | "payment", id: number, url: string) => boolean) => Promise<void>;
 };
+
+const GAMBAR_PARALEL = 3;
+const GAMBAR_STRUK_MAKS = 12;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
 
@@ -94,17 +100,7 @@ function methodLabel(p: ApiPayment): string {
   return p.method?.provider ?? (p.methodType === "BANK" ? "Transfer bank" : "E-wallet");
 }
 
-async function toPayment(groupId: number, p: ApiPayment, meId: number, blobUrls: string[]): Promise<PaymentSubmission> {
-  // Bukti hanya dimuat untuk pelunasan masuk yang menunggu konfirmasi saya.
-  let imageUrl: string | null = null;
-  if (p.status === "PENDING" && p.hasProof && p.receiver.id === meId) {
-    try {
-      imageUrl = await paymentProofUrl(groupId, p.id);
-      blobUrls.push(imageUrl);
-    } catch {
-      imageUrl = null;
-    }
-  }
+function toPayment(groupId: number, p: ApiPayment): PaymentSubmission {
   return {
     id: p.id,
     groupId,
@@ -116,30 +112,26 @@ async function toPayment(groupId: number, p: ApiPayment, meId: number, blobUrls:
     receiverId: p.receiver.id,
     rejectReason: p.rejectReason,
     createdAt: p.createdAt ?? undefined,
-    imageUrl,
+    imageUrl: null,
     status: PAYMENT_STATUS[p.status] ?? "rejected",
   };
 }
 
 // Persetujuan yang masih terbuka dilengkapi detail transaksi (peserta) dan foto struk,
 // karena kartu tugas admin menampilkannya. Yang sudah diputuskan cukup ringkasannya.
-async function toReceipt(groupId: number, a: ApiApproval, blobUrls: string[]): Promise<ReceiptSubmission | null> {
+async function toReceipt(groupId: number, a: ApiApproval): Promise<ReceiptSubmission | null> {
   if (a.subjectType !== "TRANSACTION" || a.subject === null) return null;
   const status = APPROVAL_STATUS[a.status] ?? "rejected";
   let splits: ReceiptSubmission["splits"] = [];
-  let imageUrl: string | null = null;
   let verificationFailed = a.subject.receiptStatus !== "VERIFIED";
-  const [detail, image] = await Promise.allSettled([
-    a.status === "OPEN" ? getTransaction(groupId, a.subject.transactionId) : Promise.reject(new Error("tidak perlu")),
-    receiptImageUrl(groupId, a.subject.transactionId),
-  ]);
-  if (detail.status === "fulfilled") {
-    splits = toTransaction(detail.value).splits;
-    verificationFailed = detail.value.receiptStatus !== "VERIFIED";
-  }
-  if (image.status === "fulfilled") {
-    imageUrl = image.value;
-    blobUrls.push(image.value);
+  if (a.status === "OPEN") {
+    try {
+      const detail = await getTransaction(groupId, a.subject.transactionId);
+      splits = toTransaction(detail).splits;
+      verificationFailed = detail.receiptStatus !== "VERIFIED";
+    } catch {
+      /* kartu tetap tampil tanpa rincian pembagian */
+    }
   }
   return {
     id: a.id,
@@ -150,7 +142,7 @@ async function toReceipt(groupId: number, a: ApiApproval, blobUrls: string[]): P
     amount: a.subject.amount,
     memberNames: splits.map((s) => s.memberName),
     splits,
-    imageUrl,
+    imageUrl: null,
     submittedBy: a.requestedBy.name,
     verificationFailed,
     createdAt: a.createdAt,
@@ -166,15 +158,59 @@ export async function loadGroupFeed(groupId: number, meId: number): Promise<Grou
     listComplaints(groupId),
   ]);
   const blobUrls: string[] = [];
-  const receipts = (await Promise.all(approvals.map((a) => toReceipt(groupId, a, blobUrls)))).filter(
+  const receipts = (await Promise.all(approvals.map((a) => toReceipt(groupId, a)))).filter(
     (r): r is ReceiptSubmission => r !== null,
   );
+  const paymentRows = payments.map((p) => toPayment(groupId, p));
+
+  // Urutan unduh: bukti pelunasan masuk yang menunggu saya, struk yang masih menunggu suara,
+  // lalu struk terbaru lainnya (dibatasi). Maksimal GAMBAR_PARALEL unduhan sekaligus supaya
+  // permintaan data lain tidak antre di belakang gambar.
+  const jobs: Array<() => Promise<void>> = [];
+  const queue = (fn: () => Promise<void>) => jobs.push(fn);
+  const loadImages: GroupFeed["loadImages"] = async (onImage) => {
+    for (const p of payments) {
+      if (p.status === "PENDING" && p.hasProof && p.receiver.id === meId) {
+        queue(async () => {
+          const url = await paymentProofUrl(groupId, p.id);
+          if (onImage("payment", p.id, url)) blobUrls.push(url);
+          else URL.revokeObjectURL(url);
+        });
+      }
+    }
+    const urut = [...receipts].sort(
+      (x, y) => Number(y.status === "pending") - Number(x.status === "pending") || Date.parse(y.createdAt ?? "") - Date.parse(x.createdAt ?? ""),
+    );
+    for (const r of urut.slice(0, GAMBAR_STRUK_MAKS)) {
+      const transactionId = r.transactionId;
+      if (transactionId === undefined) continue;
+      queue(async () => {
+        const url = await receiptImageUrl(groupId, transactionId);
+        if (onImage("receipt", r.id, url)) blobUrls.push(url);
+        else URL.revokeObjectURL(url);
+      });
+    }
+    let next = 0;
+    const worker = async () => {
+      while (next < jobs.length) {
+        const job = jobs[next++];
+        try {
+          await job();
+        } catch {
+          /* gambar gagal dimuat: kartu tetap tampil memakai gambar pengganti */
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(GAMBAR_PARALEL, jobs.length) }, worker));
+  };
+
   return {
     transactions: txs.map(toTransaction),
     receipts,
-    payments: await Promise.all(payments.map((p) => toPayment(groupId, p, meId, blobUrls))),
+    payments: paymentRows,
     complaints: complaints.map((c) => toComplaint(groupId, c)),
     blobUrls,
+    loadImages,
   };
 }
 

@@ -30,6 +30,8 @@ export function describeNotification(n: ApiNotification): string {
     }
     case "TRANSACTION_ACTIVE":
       return "Transaksi disetujui dan kini aktif.";
+    case "TRANSACTION_REVISED":
+      return "Sebuah transaksi dikoreksi setelah komplain diterima; tagihanmu sudah diperbarui.";
     case "TRANSACTION_TAKEN_DOWN":
       return "Sebuah transaksi diturunkan setelah komplain diterima.";
     case "PAYMENT_REQUEST":

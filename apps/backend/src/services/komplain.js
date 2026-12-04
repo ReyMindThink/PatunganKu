@@ -7,10 +7,13 @@
 //    diturunkan ke TAKEN_DOWN dan tanggungannya dibalik dengan entri REVERSAL. Bila sebagian
 //    utang sudah dilunasi, pelunasannya tetap berdiri, sehingga saldo pembayar berbalik menjadi
 //    piutang: itu memang utang penalang untuk mengembalikan uang.
+//    Bila admin menyertakan koreksi (nominal, deskripsi, atau pembagian baru), transaksi tetap
+//    ACTIVE: tanggungan lama dibalik dengan REVERSAL, lalu CHARGE baru ditulis sesuai koreksi.
 // 2. Isi komplain tidak pernah masuk muatan notifikasi; penerima membukanya lewat endpoint ini.
 import { GROUP_ROLE } from "../config/constants.js";
 import { catatAudit } from "../utils/audit.js";
 import { HttpError } from "../utils/httpError.js";
+import { bagiMerata } from "../utils/pembagian.js";
 import { ambilHalaman } from "../utils/pagination.js";
 import { kursorTransaksiSkema } from "../validators/transaksi.validator.js";
 import { tanpaNotifikasi } from "./notifikasi.js";
@@ -46,11 +49,19 @@ export function buatLayananKomplain({ db, ledger, notifikasi = tanpaNotifikasi, 
   };
 
   // Setiap anggota aktif boleh komplain, bukan hanya yang ditagih: anggota yang justru terlewat
-  // dari pembagian juga perlu jalan untuk melapor.
+  // dari pembagian juga perlu jalan untuk melapor. Pengecualian: anggota yang ikut memberi suara
+  // pada persetujuan struk ini (admin yang mengonfirmasi) tidak mengomplain keputusannya sendiri.
   async function ajukan(tx, ctx, transactionId, { message }) {
     const t = await tx.transaction.findFirst({ where: { id: transactionId, groupId: ctx.groupId }, select: PILIH_TRANSAKSI });
     if (t === null) throw new HttpError(404, "not-found", "Transaksi tidak ditemukan.");
     if (t.status !== "ACTIVE") throw konflik("Hanya transaksi yang sudah dikonfirmasi admin yang dapat dikomplain.");
+    const ikutMengonfirmasi = await tx.approvalVote.findFirst({
+      where: { userId: ctx.userId, approval: { subjectType: "TRANSACTION", subjectId: transactionId, groupId: ctx.groupId } },
+      select: { id: true },
+    });
+    if (ikutMengonfirmasi !== null) {
+      throw new HttpError(409, "confirmer-cannot-complain", "Anda ikut mengonfirmasi struk ini, jadi tidak dapat mengomplainnya.");
+    }
     const terbuka = await tx.complaint.findFirst({ where: { transactionId, userId: ctx.userId, status: "OPEN" }, select: { id: true } });
     if (terbuka !== null) throw konflik("Komplain Anda atas transaksi ini masih menunggu keputusan admin.");
 
@@ -115,7 +126,62 @@ export function buatLayananKomplain({ db, ledger, notifikasi = tanpaNotifikasi, 
     return lain > 0;
   }
 
-  async function putuskan(tx, ctx, complaintId, { decision, reason }) {
+  // Koreksi transaksi aktif: hitung pembagian baru, balik tanggungan lama, tulis tanggungan baru.
+  // Pelunasan yang sudah terkonfirmasi tetap berdiri; selisihnya terlihat di saldo pasangan.
+  async function koreksi(tx, ctx, transactionId, perubahan) {
+    const t = await tx.transaction.findFirst({
+      where: { id: transactionId, groupId: ctx.groupId },
+      select: { id: true, payerId: true, status: true, amount: true, description: true, mode: true, shares: { select: { userId: true, amount: true }, orderBy: { userId: "asc" } } },
+    });
+    if (t === null || t.status !== "ACTIVE") throw konflik("Status transaksi sudah berubah. Muat ulang lalu coba lagi.");
+    const tidakValid = (field, pesan) => new HttpError(400, "validation-failed", "Data yang dikirim tidak valid.", [{ field, message: pesan }]);
+    const aktif = await tx.groupMember.findMany({ where: { groupId: ctx.groupId, status: "ACTIVE" }, select: { userId: true } });
+    const sah = new Set(aktif.map((a) => a.userId));
+    const nominal = perubahan.amount ?? t.amount;
+    const deskripsi = perubahan.description ?? t.description;
+
+    let mode = t.mode;
+    let bagian;
+    if (perubahan.participants !== undefined) {
+      if (perubahan.participants.reduce((a, p) => a + p.amount, 0) !== nominal) throw tidakValid("participants", "Jumlah bagian peserta harus sama dengan nominal.");
+      if (perubahan.participants.every((p) => sah.has(p.userId)) === false) throw tidakValid("participants", "Semua peserta harus anggota aktif grup ini.");
+      mode = "CUSTOM";
+      bagian = perubahan.participants.map((p) => ({ userId: p.userId, amount: p.amount }));
+    } else if (t.mode === "CUSTOM") {
+      if (nominal !== t.amount) throw tidakValid("participants", "Nominal berubah pada transaksi CUSTOM: bagian peserta wajib diisi ulang.");
+      bagian = t.shares.map((s) => ({ userId: s.userId, amount: s.amount }));
+    } else {
+      // Pembagian rata di antara peserta semula yang masih aktif (bukan seluruh grup, supaya anggota
+      // yang bergabung setelah transaksi tidak tiba-tiba ikut ditagih).
+      const peserta = t.shares.map((s) => s.userId).filter((id) => sah.has(id));
+      if (peserta.length === 0) throw konflik("Tidak ada peserta aktif untuk dibagi. Turunkan transaksi tanpa koreksi.");
+      bagian = bagiMerata(nominal, peserta);
+    }
+
+    const sama =
+      nominal === t.amount && deskripsi === t.description && mode === t.mode &&
+      bagian.length === t.shares.length && bagian.every((b, i) => {
+        const lama = [...t.shares].sort((x, y) => x.userId - y.userId)[i];
+        return lama.userId === b.userId && lama.amount === b.amount;
+      });
+    if (sama) throw tidakValid("correction", "Koreksi tidak mengubah apa pun.");
+
+    const ubah = await tx.transaction.updateMany({
+      where: { id: transactionId, groupId: ctx.groupId, status: "ACTIVE" },
+      data: { amount: nominal, description: deskripsi, mode, version: { increment: 1 } },
+    });
+    if (ubah.count !== 1) throw konflik("Status transaksi sudah berubah. Muat ulang lalu coba lagi.");
+    await ledger.balikTanggungan(tx, { groupId: ctx.groupId, transactionId, createdBy: ctx.userId });
+    await tx.transactionShare.deleteMany({ where: { transactionId } });
+    const kini = waktu();
+    for (const b of [...bagian].sort((x, y) => x.userId - y.userId)) {
+      await tx.transactionShare.create({ data: { transactionId, userId: b.userId, amount: b.amount, consent: "ACCEPTED", consentAt: kini } });
+    }
+    await ledger.catatTanggungan(tx, { groupId: ctx.groupId, transactionId, penalangId: t.payerId, bagian, kategori: "GROUP", createdBy: ctx.userId });
+    return { sebelum: { amount: t.amount, description: t.description, mode: t.mode }, sesudah: { amount: nominal, description: deskripsi, mode, participantCount: bagian.length } };
+  }
+
+  async function putuskan(tx, ctx, complaintId, { decision, reason, correction }) {
     if (adalahAdmin(ctx.role) === false) throw new HttpError(403, "forbidden", "Aksi ini membutuhkan peran OWNER atau ADMIN.");
     const k = await tx.complaint.findFirst({
       where: { id: complaintId, groupId: ctx.groupId },
@@ -129,11 +195,41 @@ export function buatLayananKomplain({ db, ledger, notifikasi = tanpaNotifikasi, 
       throw new HttpError(409, "payer-cannot-decide", "Anda menalangi transaksi ini. Minta admin lain yang memutuskan komplainnya.");
     }
 
+    // Pengaju yang juga admin tidak memutuskan komplainnya sendiri selama masih ada admin lain
+    // (selain penalang, yang sudah dilarang di atas) yang dapat memutuskan.
+    if (k.userId === ctx.userId) {
+      const pemutusLain = await tx.groupMember.count({
+        where: { groupId: ctx.groupId, status: "ACTIVE", role: { in: [GROUP_ROLE.OWNER, GROUP_ROLE.ADMIN] }, userId: { notIn: [ctx.userId, k.transaction.payerId] } },
+      });
+      if (pemutusLain > 0) throw new HttpError(409, "complainant-cannot-decide", "Anda yang mengajukan komplain ini. Minta admin lain yang memutuskannya.");
+    }
+
     const keputusan = { status: decision, decidedBy: ctx.userId, decidedAt: waktu(), decisionNote: reason ?? null };
     const klaim = await tx.complaint.updateMany({ where: { id: k.id, status: "OPEN" }, data: keputusan });
     if (klaim.count !== 1) throw konflik("Komplain ini sudah diputuskan.");
 
-    if (decision === "ACCEPTED") {
+    if (decision === "ACCEPTED" && correction !== undefined) {
+      const hasilKoreksi = await koreksi(tx, ctx, k.transactionId, correction);
+      // Komplain lain yang masih terbuka atas transaksi yang sama ikut selesai oleh koreksi ini.
+      await tx.complaint.updateMany({ where: { transactionId: k.transactionId, status: "OPEN" }, data: keputusan });
+      await catatAudit(tx, {
+        groupId: ctx.groupId,
+        actorId: ctx.userId,
+        transactionId: k.transactionId,
+        entity: "Transaction",
+        entityId: k.transactionId,
+        action: "REVISE",
+        reason,
+        oldValue: hasilKoreksi.sebelum,
+        newValue: { ...hasilKoreksi.sesudah, complaintId: k.id, selfDecided: penalangSendiri },
+      });
+      await notifikasi.buat(tx, {
+        userIds: await anggotaLain(tx, ctx.groupId, null),
+        groupId: ctx.groupId,
+        type: "TRANSACTION_REVISED",
+        payload: { transactionId: k.transactionId, complaintId: k.id, amount: hasilKoreksi.sesudah.amount },
+      });
+    } else if (decision === "ACCEPTED") {
       const turun = await tx.transaction.updateMany({ where: { id: k.transactionId, groupId: ctx.groupId, status: "ACTIVE" }, data: { status: "TAKEN_DOWN" } });
       if (turun.count !== 1) throw konflik("Status transaksi sudah berubah. Muat ulang lalu coba lagi.");
       await ledger.balikTanggungan(tx, { groupId: ctx.groupId, transactionId: k.transactionId, createdBy: ctx.userId });

@@ -78,7 +78,7 @@ export default function TransactionDetailPage({
       cancelled = true;
       if (blob) URL.revokeObjectURL(blob);
     };
-  }, [groupId, transaction.id]);
+  }, [groupId, transaction.id, transaction.amount, transaction.status]);
 
   const shown = detail ? toTransaction(detail) : transaction;
   const splits = shown.splits;
